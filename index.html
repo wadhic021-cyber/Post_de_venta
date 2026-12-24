@@ -1,0 +1,2244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistema POS Local - Inventario, Facturación, CxC y CxP</title>
+<style>
+  :root {
+    --navy: #1b365d;
+    --blue: #2c5282;
+    --accent: #3182ce;
+    --bg: #f0f4f8;
+    --card: #ffffff;
+    --text: #1a202c;
+    --muted: #64748b;
+    --border: #cbd5e1;
+    --green: #15803d;
+    --green-bg: #dcfce7;
+    --red: #b91c1c;
+    --red-bg: #fee2e2;
+    --yellow: #b45309;
+    --yellow-bg: #fef3c7;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  header {
+    background: var(--navy); color: #fff; padding: 14px 24px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+  }
+  header h1 { margin: 0; font-size: 1.25rem; }
+  header small { color: #cbd5e1; display: block; font-size: 0.8rem; }
+  .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .nav-tabs {
+    background: var(--blue); display: flex; gap: 4px; padding: 0 20px; overflow-x: auto;
+  }
+  .nav-tabs button {
+    background: transparent; border: none; color: #e2e8f0; padding: 12px 16px;
+    cursor: pointer; font-weight: 600; font-size: 0.9rem; border-bottom: 3px solid transparent;
+    white-space: nowrap;
+  }
+  .nav-tabs button.active {
+    color: #fff; border-bottom-color: #63b3ed; background: rgba(255,255,255,0.08);
+  }
+  .container { max-width: 1320px; margin: 20px auto; padding: 0 16px; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+  .card {
+    background: var(--card); border-radius: 8px; padding: 18px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 18px; border: 1px solid var(--border);
+  }
+  .card h2 { margin-top: 0; font-size: 1.1rem; color: var(--navy); border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .kpi {
+    background: var(--card); padding: 16px; border-radius: 8px; border-left: 4px solid var(--accent);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .kpi span { display: block; font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+  .kpi strong { font-size: 1.45rem; color: var(--navy); margin-top: 4px; display: block; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
+  label { display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; color: #334155; }
+  input, select {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 5px;
+    font-size: 0.92rem; background: #fff;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  button.btn {
+    padding: 9px 15px; border: none; border-radius: 5px; font-weight: 600; cursor: pointer;
+    font-size: 0.9rem; transition: opacity 0.15s;
+  }
+  button.btn:hover { opacity: 0.9; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-success { background: var(--green); color: #fff; }
+  .btn-danger { background: var(--red); color: #fff; }
+  .btn-secondary { background: #475569; color: #fff; }
+  .btn-sm { padding: 5px 9px; font-size: 0.8rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 10px; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { background: #f1f5f9; color: var(--navy); font-weight: 700; }
+  tr:hover { background: #f8fafc; }
+  .num { text-align: right; }
+  .center { text-align: center; }
+  .badge {
+    padding: 3px 8px; border-radius: 12px; font-size: 0.76rem; font-weight: 700; display: inline-block;
+  }
+  .badge-ok { background: var(--green-bg); color: var(--green); }
+  .badge-low { background: var(--yellow-bg); color: var(--yellow); }
+  .badge-out { background: var(--red-bg); color: var(--red); }
+  .pos-layout { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; }
+  @media (max-width: 900px) { .pos-layout { grid-template-columns: 1fr; } }
+  .totales-box { background: #f8fafc; padding: 14px; border-radius: 6px; border: 1px solid var(--border); margin-top: 12px; }
+  .totales-row { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.95rem; }
+  .totales-row.final { font-size: 1.25rem; font-weight: 700; color: var(--navy); border-top: 2px solid var(--border); padding-top: 8px; }
+
+  /* Estilos de Impresión del Ticket/Recibo */
+  #modal-recibo {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    justify-content: center; align-items: center; z-index: 1000; padding: 16px;
+  }
+  .recibo-paper {
+    background: #fff; width: 340px; max-width: 100%; padding: 20px; border-radius: 6px;
+    font-family: 'Courier New', Courier, monospace; font-size: 12px; color: #000;
+    max-height: 90vh; overflow-y: auto;
+  }
+  .recibo-paper h3, .recibo-paper p { margin: 3px 0; text-align: center; }
+  .recibo-line { border-top: 1px dashed #000; margin: 8px 0; }
+  .recibo-table { width: 100%; font-size: 11px; border-collapse: collapse; }
+  .recibo-table th, .recibo-table td { border: none; padding: 3px 0; font-family: 'Courier New', monospace; }
+
+  @media print {
+    body * { visibility: hidden; }
+    #modal-recibo, #modal-recibo *, #modal-proforma, #modal-proforma *, #arqueo-print, #arqueo-print * { visibility: visible; }
+    #modal-recibo { position: absolute; left: 0; top: 0; background: none; padding: 0; display: block !important; }
+    #modal-proforma { position: absolute; left: 0; top: 0; background: none; padding: 0; display: flex !important; }
+    #arqueo-print { position:absolute; left:0; top:0; width:100%; background:#fff; padding:18px; }
+    #modal-proforma > div { width: 100%; max-width: none; max-height: none; overflow: visible; padding: 0; }
+    .recibo-paper { box-shadow: none; width: 100%; max-width: 80mm; padding: 0; margin: 0; }
+    .no-print { display: none !important; }
+  }
+
+  /* Acceso por usuarios y permisos */
+  #login-overlay { position:fixed; inset:0; z-index:3000; background:rgba(15,23,42,.92); display:flex; align-items:center; justify-content:center; padding:18px; }
+  .login-card { width:100%; max-width:390px; background:#fff; padding:26px; border-radius:10px; box-shadow:0 12px 40px rgba(0,0,0,.3); }
+  .login-card h2 { margin:0 0 8px; color:var(--navy); }
+  .login-card .field { margin:14px 0; }
+  #session-label { color:#e2e8f0; font-size:.82rem; align-self:center; }
+  .user-admin-box { margin-top:20px; padding-top:16px; border-top:1px solid var(--border); }
+  .hidden-by-role { display:none !important; }
+  .pos-buscador { display:grid; grid-template-columns:minmax(0,1fr) 110px auto; gap:12px; align-items:end; margin-bottom:12px; }
+  @media (max-width:560px) { .pos-buscador { grid-template-columns:1fr; } }
+  #pos-total { font-size:2.2rem; }
+  #billetes { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  #aviso-caja { background:var(--yellow-bg); color:var(--yellow); padding:10px; border-radius:6px; margin-bottom:10px; font-weight:600; }
+  #tab-pos .card { overflow-x:auto; }
+  body.cajero header small, body.cajero #refresh-button, body.cajero div:has(> #pos-descuento) { display:none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1 id="hdr-empresa">SISTEMA POS LOCAL - GESTIÓN COMERCIAL</h1>
+    <small>Almacenamiento 100% Local en tu Computadora (Sin Internet) • IVA Configurable (15%)</small>
+  </div>
+  <div class="header-actions" id="admin-header-actions">
+    <button class="btn btn-success btn-sm" onclick="exportarRespaldoJSON()">💾 Guardar Respaldo en PC</button>
+    <label class="btn btn-secondary btn-sm" style="margin:0; cursor:pointer;">
+      📂 Cargar Respaldo
+      <input type="file" accept=".json" onchange="importarRespaldoJSON(event)" style="display:none;">
+    </label>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+    <button class="btn btn-primary btn-sm" id="btn-exportar-dia" onclick="exportarVentasDelDia()">📊 Exportar ventas del día</button>
+    <span id="session-label"></span>
+    <button class="btn btn-primary btn-sm" id="refresh-button" onclick="actualizarInformacion()">↻ Actualizar información</button>
+    <button class="btn btn-secondary btn-sm" id="logout-button" onclick="cerrarSesion()" style="display:none;">Salir</button>
+  </div>
+</header>
+
+<nav class="nav-tabs">
+  <button class="active" onclick="cambiarTab('pos', this)">🛒 Venta</button>
+  <button onclick="cambiarTab('inventario', this)">📦 Inventario & Precios</button>
+  <button onclick="cambiarTab('compras', this)">🚚 Ingreso Mercadería</button>
+  <button onclick="cambiarTab('historial', this)">🧾 Facturas & Notas Crédito</button>
+  <button onclick="cambiarTab('proformas', this)">📋 Cotizaciones / Proformas</button>
+  <button onclick="cambiarTab('caja', this)">💵 Mi Caja / Turno</button>
+  <button onclick="cambiarTab('garantias', this)">🔖 Garantías / Números de Serie</button>
+  <button onclick="cambiarTab('cxc', this)">💰 Cuentas por Cobrar</button>
+  <button onclick="cambiarTab('cxp', this)">🏦 Cuentas por Pagar</button>
+  <button onclick="cambiarTab('reportes', this)">📈 Reportes</button>
+  <button onclick="cambiarTab('config', this)">⚙️ Configuración</button>
+</nav>
+
+<div class="container">
+  <!-- KPIs -->
+  <div class="kpi-grid">
+    <div class="kpi"><span>Ventas Netas del Día</span><strong id="kpi-ventas-hoy">$0.00</strong></div>
+    <div class="kpi"><span>Valor Inventario (Costo+IVA)</span><strong id="kpi-valor-inv">$0.00</strong></div>
+    <div class="kpi"><span>Cuentas por Cobrar</span><strong id="kpi-cxc">$0.00</strong></div>
+    <div class="kpi"><span>Cuentas por Pagar</span><strong id="kpi-cxp">$0.00</strong></div>
+  </div>
+
+  <!-- TAB 1: PUNTO DE VENTA (POS) -->
+  <div id="tab-pos" class="tab-content active">
+    <div class="pos-layout">
+      <div class="card">
+        <h2>Selección de Productos</h2>
+        <div id="aviso-caja">⚠️ No tienes un turno abierto. Inicia tu turno antes de cobrar. <button class="btn btn-primary btn-sm" onclick="cambiarTab('caja')">Iniciar turno</button></div>
+        <div class="pos-buscador">
+          <div>
+            <label for="pos-producto">Buscar Producto (Código o Nombre)</label>
+            <select id="pos-producto"></select>
+          </div>
+          <div>
+            <label for="pos-cantidad">Cantidad</label>
+            <input type="number" id="pos-cantidad" min="1" value="1" onkeydown="if(event.key==='Enter') agregarAlCarrito()">
+          </div>
+          <button type="button" class="btn btn-primary" onclick="agregarAlCarrito()">➕ Agregar</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Cód.</th>
+              <th>Descripción</th>
+              <th class="center">Cant.</th>
+              <th class="num">PVP Base</th>
+              <th class="num">IVA</th>
+              <th class="num">Subtotal</th>
+              <th class="serial-col">Números de Serie (S/N)</th>
+              <th class="center">Quitar</th>
+            </tr>
+          </thead>
+          <tbody id="carrito-body"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Datos del Comprobante</h2>
+        <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
+          <div>
+            <label>Tipo Comprobante</label>
+            <select id="pos-tipo" onchange="toggleCamposCliente()">
+              <option value="Consumidor Final (POS)">Consumidor Final (POS)</option>
+              <option value="Factura">Factura</option>
+              <option value="Nota de Crédito">Nota de Crédito (Devolución)</option>
+            </select>
+          </div>
+          <div>
+            <label>Forma de Pago</label>
+            <select id="pos-pago" onchange="calcularVuelto()">
+              <option value="Efectivo">Efectivo</option>
+              <option value="Transferencia">Transferencia</option>
+              <option value="Tarjeta">Tarjeta Crédito/Débito</option>
+              <option value="Crédito">Crédito (Envia a CxC)</option>
+            </select>
+          </div>
+          <div>
+            <label>RUC / Cédula</label>
+            <input type="text" id="pos-ruc" value="9999999999999" list="lista-clientes" onchange="completarCliente()">
+          </div>
+          <div>
+            <label>Nombre / Razón Social</label>
+            <input type="text" id="pos-cliente" value="CONSUMIDOR FINAL">
+          </div>
+          <div>
+            <label>Descuento Global ($)</label>
+            <input type="number" id="pos-descuento" value="0" min="0" step="0.01" oninput="renderCarrito()">
+          </div>
+          <div>
+            <label>Plazo Crédito (Días)</label>
+            <input type="number" id="pos-plazo" value="30" min="1">
+          </div>
+          <div>
+            <label>IVA</label>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-primary" id="btn-con-iva" aria-pressed="true" onclick="elegirIva(false)">Con IVA</button>
+              <button type="button" class="btn btn-secondary" id="btn-sin-iva" aria-pressed="false" onclick="elegirIva(true)">Sin IVA</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="totales-box">
+          <div class="totales-row"><span>Subtotal Sin IVA:</span><strong id="pos-sub">$0.00</strong></div>
+          <div class="totales-row"><span>Descuento:</span><strong id="pos-desc-lbl">$0.00</strong></div>
+          <div class="totales-row"><span>IVA (<span id="pos-iva-pct">15</span>%):</span><strong id="pos-iva">$0.00</strong></div>
+          <div class="totales-row final"><span>TOTAL:</span><span id="pos-total">$0.00</span></div>
+        </div>
+
+        <div class="totales-box" id="caja-efectivo">
+          <label>Efectivo recibido del cliente ($)</label>
+          <input type="number" id="pos-recibido" min="0" step="0.01" oninput="calcularVuelto()" style="font-size:1.2rem;">
+          <div class="totales-row final" style="margin-top:10px;"><span id="pos-vuelto-lbl">Vuelto:</span><span id="pos-vuelto">$0.00</span></div>
+        </div>
+
+        <div style="margin-top: 14px; display: flex; gap: 10px;">
+          <button class="btn btn-primary" style="flex:1; font-size:1rem;" onclick="guardarProforma()">📋 Guardar como cotización</button>
+          <button class="btn btn-success" style="flex:1; font-size:1rem;" onclick="procesarVenta()">✅ COBRAR (F9)</button>
+          <button class="btn btn-danger" onclick="limpiarCarrito()">Limpiar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: INVENTARIO Y PRECIOS -->
+  <div id="tab-inventario" class="tab-content">
+    <div class="card">
+      <h2>Crear / Actualizar Producto</h2>
+      <div class="form-grid">
+        <div><label>Código</label><input type="text" id="inv-cod" placeholder="Ej: CAM-01"></div>
+        <div><label>Descripción</label><input type="text" id="inv-desc" placeholder="Nombre del producto"></div>
+        <div>
+          <label>Graba IVA</label>
+          <select id="inv-iva">
+            <option value="SI">SI (15%)</option>
+            <option value="NO">NO (0%)</option>
+          </select>
+        </div>
+        <div><label>Costo Base Sin IVA ($)</label><input type="number" id="inv-costo" step="0.01" min="0" value="0"></div>
+        <div><label>% Ganancia</label><input type="number" id="inv-margen" step="1" min="0" value="35"></div>
+        <div><label>Stock Inicial</label><input type="number" id="inv-stock" step="1" min="0" value="0"></div>
+        <div><button class="btn btn-primary" onclick="guardarProducto()">💾 Guardar Producto</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Catálogo de Productos y Stock Actual</h2>
+      <input type="text" id="buscar-inv" placeholder="Filtrar por código o descripción..." oninput="renderInventario()" style="max-width:340px; margin-bottom:10px;">
+      <table>
+        <thead>
+          <tr>
+            <th>Código</th>
+            <th>Descripción</th>
+            <th class="center">IVA</th>
+            <th class="num">Costo Base</th>
+            <th class="num">Costo + IVA</th>
+            <th class="num">% Gan.</th>
+            <th class="num">PVP Sin IVA</th>
+            <th class="num">PVP Final (+IVA)</th>
+            <th class="center">Stock</th>
+            <th class="center">Estado</th>
+            <th class="center">Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="inv-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB 3: INGRESO DE MERCADERÍA (COMPRAS) -->
+  <div id="tab-compras" class="tab-content">
+    <div class="card">
+      <h2>Registrar Ingreso de Mercadería (Suma Automática al Stock)</h2>
+      <div class="form-grid">
+        <div><label>N° Factura Proveedor</label><input type="text" id="comp-fac" placeholder="001-001-000123"></div>
+        <div><label>Proveedor</label><input type="text" id="comp-prov" placeholder="Nombre proveedor"></div>
+        <div><label>RUC Proveedor</label><input type="text" id="comp-ruc" placeholder="0990000000001"></div>
+        <div><label>Producto</label><select id="comp-prod"></select></div>
+        <div><label>Cantidad Ingresa</label><input type="number" id="comp-cant" min="1" value="1"></div>
+        <div><label>Costo Unit. Sin IVA ($)</label><input type="number" id="comp-costo" step="0.01" min="0"></div>
+        <div>
+          <label>Condición Pago</label>
+          <select id="comp-pago">
+            <option value="Contado">Contado</option>
+            <option value="Crédito">Crédito (Envia a CxP)</option>
+          </select>
+        </div>
+        <div><label>Plazo (Días)</label><input type="number" id="comp-plazo" value="30" min="1"></div>
+        <div><button class="btn btn-success" onclick="registrarCompra()">📥 Ingresar Mercadería</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Historial de Compras e Ingresos</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>N° Factura</th>
+            <th>Proveedor</th>
+            <th>Producto</th>
+            <th class="center">Cant.</th>
+            <th class="num">Subtotal</th>
+            <th class="num">IVA</th>
+            <th class="num">Total (+IVA)</th>
+            <th class="center">Pago</th>
+          </tr>
+        </thead>
+        <tbody id="comp-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB 4: HISTORIAL VENTAS / NOTAS DE CRÉDITO -->
+  <div id="tab-historial" class="tab-content">
+    <div class="card">
+      <h2>Comprobantes Emitidos (Facturas, POS y Notas de Crédito)</h2>
+      <p id="historial-permiso-info" style="color:#64748b;font-size:.88rem;">Consulta de comprobantes. Los recibos emitidos no se modifican desde esta pantalla.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>N° Comprobante</th>
+            <th>Fecha</th>
+            <th>Tipo</th>
+            <th>Cliente</th>
+            <th>RUC/CI</th>
+            <th class="num">Subtotal</th>
+            <th class="num">IVA</th>
+            <th class="num">Total</th>
+            <th class="serial-col">Números de Serie</th>
+            <th class="center">Pago</th>
+            <th class="center">Recibo</th>
+          </tr>
+        </thead>
+        <tbody id="ventas-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="tab-proformas" class="tab-content">
+    <div class="card">
+      <h2>Cotizaciones / Proformas (Vigencia de 7 días)</h2>
+      <p>Para cotizar, agrega los productos desde la pestaña Punto de Venta y pulsa “Guardar como cotización”. No se cobra ni se descuenta stock. La vigencia es de 7 días.</p>
+      <button class="btn btn-primary" onclick="cambiarTab('pos', document.querySelector('.nav-tabs button'))">🛒 Ir a preparar cotización</button>
+      <table>
+        <thead><tr><th>N° Proforma</th><th>Fecha</th><th>Vence</th><th>Cliente</th><th class="num">Total</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody id="proformas-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="tab-caja" class="tab-content">
+    <div class="card">
+      <h2>Mi turno de caja</h2>
+      <p>Inicia tu turno para vender. Todas las ventas quedan asociadas a tu sesión. Al final del día usa el botón del encabezado “Exportar ventas del día”.</p>
+      <div id="caja-estado" class="totales-box">Inicia sesión para consultar tu caja.</div>
+      <div id="caja-apertura" class="form-grid" style="margin-top:14px;">
+        <div><label>Fondo inicial entregado ($)</label><input type="number" id="caja-fondo" min="0" step="0.01" value="0"></div>
+        <div><button class="btn btn-success" onclick="abrirMiCaja()">🔓 Iniciar turno</button></div>
+      </div>
+    </div>
+
+    <div id="caja-operaciones" style="display:none;">
+      <div class="card">
+        <h2>Resumen del turno en curso (automático)</h2>
+        <p style="color:#64748b;font-size:.88rem;">El sistema registra solo las ventas del POS. No hace falta conteo manual de billetes.</p>
+        <div id="caja-resumen"></div>
+      </div>
+
+      <div class="card">
+        <h2>Cerrar turno</h2>
+        <p>Al terminar tu horario cierra el turno. Para el reporte del día usa el botón <strong>Exportar ventas del día</strong> del encabezado (un solo botón para todo lo vendido hoy).</p>
+        <button class="btn btn-danger" onclick="cerrarMiCaja()">🔒 Cerrar turno</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Historial de mis turnos cerrados</h2>
+      <div id="caja-historial"></div>
+    </div>
+    <div class="card" id="admin-arqueos-card" style="display:none;">
+      <h2>Control administrativo de turnos</h2>
+      <p>El administrador puede revisar sesiones abiertas y turnos cerrados de todos los usuarios, y exportar ventas.</p>
+      <div id="admin-arqueos"></div>
+    </div>
+  </div>
+
+  <div id="tab-garantias" class="tab-content">
+    <div class="card">
+      <h2>Historial de Garantías y Números de Serie</h2>
+      <p style="color:#64748b;font-size:.88rem;">Consulta de números de serie y garantías vinculados a cada comprobante.</p>
+      <p>Los números de serie registrados en cada venta quedan vinculados al comprobante y al cliente.</p>
+      <table>
+        <thead><tr><th>N° Serie (S/N)</th><th>Producto</th><th>Código</th><th>Cliente</th><th>Comprobante</th><th>Fecha de venta</th></tr></thead>
+        <tbody id="garantias-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB 5: CUENTAS POR COBRAR -->
+  <div id="tab-cxc" class="tab-content">
+    <div class="card">
+      <h2>Cuentas por Cobrar (Clientes a Crédito)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>N° Factura</th>
+            <th>Cliente</th>
+            <th>Fecha Emisión</th>
+            <th>Vencimiento</th>
+            <th class="num">Monto Total</th>
+            <th class="num">Abonado</th>
+            <th class="num">Saldo Pendiente</th>
+            <th class="center">Estado</th>
+            <th class="center">Registrar Abono</th>
+          </tr>
+        </thead>
+        <tbody id="cxc-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB 6: CUENTAS POR PAGAR -->
+  <div id="tab-cxp" class="tab-content">
+    <div class="card">
+      <h2>Cuentas por Pagar (Proveedores a Crédito)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>N° Factura</th>
+            <th>Proveedor</th>
+            <th>Fecha Compra</th>
+            <th>Vencimiento</th>
+            <th class="num">Monto Total</th>
+            <th class="num">Pagado</th>
+            <th class="num">Saldo por Pagar</th>
+            <th class="center">Estado</th>
+            <th class="center">Registrar Pago</th>
+          </tr>
+        </thead>
+        <tbody id="cxp-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="tab-reportes" class="tab-content">
+    <div class="card">
+      <h2>📊 Ventas del Día por Usuario</h2>
+      <p style="color:#64748b;font-size:.88rem;">Control administrativo de todos los comprobantes registrados por cada vendedor en la fecha seleccionada. Las notas de crédito se descuentan del total neto.</p>
+      <div class="form-grid" style="max-width:480px;">
+        <div><label>Fecha del reporte diario</label><input type="date" id="rep-dia" onchange="renderVentasDiaAdmin()"></div>
+      </div>
+      <div id="rep-dia-contenido" style="margin-top:14px;"></div>
+      <hr style="margin:22px 0;border:0;border-top:1px solid #e2e8f0;">
+      <h2>Reporte de ventas por período</h2>
+      <div class="form-grid" style="max-width:480px;">
+        <div><label>Desde</label><input type="date" id="rep-desde" onchange="renderReportes()"></div>
+        <div><label>Hasta</label><input type="date" id="rep-hasta" onchange="renderReportes()"></div>
+      </div>
+      <div id="rep-contenido" style="margin-top:14px;"></div>
+    </div>
+  </div>
+  <datalist id="lista-clientes"></datalist>
+
+  <!-- TAB 7: CONFIGURACIÓN -->
+  <div id="tab-config" class="tab-content">
+    <div class="card">
+      <h2>Datos de la Empresa e Impuestos</h2>
+      <div class="form-grid" style="max-width: 700px;">
+        <div><label>Nombre / Razón Social</label><input type="text" id="cfg-nombre"></div>
+        <div><label>RUC</label><input type="text" id="cfg-ruc"></div>
+        <div><label>Dirección</label><input type="text" id="cfg-dir"></div>
+        <div><label>Teléfono</label><input type="text" id="cfg-tel"></div>
+        <div><label>Porcentaje IVA (%)</label><input type="number" id="cfg-iva" step="0.1"></div>
+        <div><label>Alerta Stock Mínimo</label><input type="number" id="cfg-min" step="1"></div>
+        <div><button class="btn btn-primary" onclick="guardarConfig()">💾 Guardar Configuración</button></div>
+      </div>
+      <div class="user-admin-box" id="user-admin-box">
+        <h2>Administración de usuarios</h2>
+        <p style="color:#64748b;font-size:.88rem;">Crea cuentas para el personal. El usuario Invitado puede utilizar Punto de Venta y consultar/imprimir cotizaciones y facturas. No puede modificar cotizaciones ni acceder a garantías o números de serie.</p>
+        <div class="form-grid" style="max-width:900px;">
+          <div><label>Usuario</label><input id="usr-nombre" type="text" placeholder="Ej. vendedor1"></div>
+          <div><label>Contraseña</label><input id="usr-clave" type="password" placeholder="Mínimo 4 caracteres"></div>
+          <div><label>Rol</label><select id="usr-rol"><option value="invitado">Invitado (solo POS)</option><option value="admin">Administrativo (acceso total)</option></select></div>
+          <div><button class="btn btn-primary" onclick="crearUsuario()">➕ Crear usuario</button></div>
+        </div>
+        <div style="overflow-x:auto;"><table><thead><tr><th>Usuario</th><th>Rol</th><th>Acción</th></tr></thead><tbody id="usuarios-body"></tbody></table></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL DE ACCESO -->
+<div id="login-overlay">
+  <div class="login-card">
+    <h2>Acceso al sistema</h2>
+    <p style="color:#64748b;margin-top:0;">Ingresa con tu usuario y contraseña.</p>
+    <div class="field"><label>Usuario</label><input id="login-user" autocomplete="username" type="text"></div>
+    <div class="field"><label>Contraseña</label><input id="login-pass" autocomplete="current-password" type="password" onkeydown="if(event.key==='Enter') iniciarSesion()"></div>
+    <button class="btn btn-primary" style="width:100%;" onclick="iniciarSesion()">Ingresar</button>
+    <p id="login-error" style="color:#b91c1c;font-size:.85rem;min-height:18px;"></p>
+  </div>
+</div>
+
+<!-- MODAL DE RECIBO / TICKET PARA IMPRESIÓN -->
+<div id="modal-recibo">
+  <div class="recibo-paper" id="recibo-contenido"></div>
+</div>
+
+<!-- MODAL DE DETALLE DE COTIZACIÓN -->
+<div id="modal-proforma" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1100;justify-content:center;align-items:center;padding:16px;">
+  <div style="background:#fff;width:760px;max-width:100%;max-height:92vh;overflow:auto;border-radius:8px;padding:22px;color:#111;">
+    <div id="proforma-detalle-contenido"></div>
+    <div class="no-print" style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px;">
+      <button class="btn btn-success" onclick="imprimirProforma()">🖨️ Imprimir cotización</button>
+      <button class="btn btn-secondary" onclick="cerrarProforma()">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'POS_LOCAL_DB_V2_LIMPIO';
+
+let db = {
+  config: {
+    nombre: 'MI NEGOCIO COMERCIAL S.A.',
+    ruc: '0990000000001',
+    dir: 'Guayaquil, Ecuador',
+    tel: '099-999-9999',
+    iva: 15,
+    stockMin: 3
+  },
+  productos: [],
+  compras: [],
+  ventas: [],
+  proformas: [],
+  garantias: [],
+  usuarios: [
+    { usuario: 'admin', clave: 'admin123', rol: 'admin' },
+    { usuario: 'invitado', clave: 'invitado123', rol: 'invitado' }
+  ],
+  cxc: [],
+  cxp: [],
+  secuencial: 1
+};
+
+let carrito = [];
+let proformaEnConversion = null;
+let usuarioActual = null;
+let cajaActiva = null;
+
+function cargarDB() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    try { db = JSON.parse(saved); } catch (e) { console.error(e); }
+  }
+  if (!Array.isArray(db.proformas)) db.proformas = [];
+  if (!Array.isArray(db.garantias)) db.garantias = [];
+  delete db.cajas; // Retira el módulo de arqueo anterior; conserva ventas e inventario.
+  if (!Array.isArray(db.sesionesCaja)) db.sesionesCaja = [];
+  if (!Array.isArray(db.arqueosCaja)) db.arqueosCaja = [];
+  if (!Array.isArray(db.usuarios) || !db.usuarios.length) db.usuarios = [{ usuario: 'admin', clave: 'admin123', rol: 'admin' }, { usuario: 'invitado', clave: 'invitado123', rol: 'invitado' }];
+  if (!db.usuarios.some(u => u.rol === 'admin')) db.usuarios.unshift({ usuario: 'admin', clave: 'admin123', rol: 'admin' });
+  if (!Array.isArray(db.ventas)) db.ventas = [];
+  db.ventas.forEach(v => (v.items || []).forEach(it => { if (!Array.isArray(it.seriales)) it.seriales = []; }));
+  actualizarTodo();
+}
+
+function guardarDB() {
+  delete db.cajas;
+  if (!Array.isArray(db.sesionesCaja)) db.sesionesCaja = [];
+  if (!Array.isArray(db.arqueosCaja)) db.arqueosCaja = [];
+  if (!Array.isArray(db.proformas)) db.proformas = [];
+  if (!Array.isArray(db.garantias)) db.garantias = [];
+  if (!Array.isArray(db.usuarios) || !db.usuarios.length) db.usuarios = [{ usuario: 'admin', clave: 'admin123', rol: 'admin' }, { usuario: 'invitado', clave: 'invitado123', rol: 'invitado' }];
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+  actualizarTodo();
+}
+
+// Vuelve a leer los datos guardados en este navegador y refresca las pantallas.
+function actualizarInformacion() {
+  const guardado = localStorage.getItem(STORAGE_KEY);
+  if (!guardado) {
+    alert('Todavía no hay información guardada para actualizar.');
+    return;
+  }
+  try {
+    const datos = JSON.parse(guardado);
+    if (!datos || typeof datos !== 'object') throw new Error('Datos no válidos');
+    db = datos;
+    if (!Array.isArray(db.proformas)) db.proformas = [];
+    if (!Array.isArray(db.garantias)) db.garantias = [];
+    if (!Array.isArray(db.ventas)) db.ventas = [];
+    if (!Array.isArray(db.sesionesCaja)) db.sesionesCaja = [];
+    if (!Array.isArray(db.arqueosCaja)) db.arqueosCaja = [];
+    db.ventas.forEach(v => (v.items || []).forEach(it => {
+      if (!Array.isArray(it.seriales)) it.seriales = [];
+    }));
+    actualizarTodo();
+    aplicarPermisos();
+    alert('La información guardada en este navegador se ha actualizado.');
+  } catch (error) {
+    alert('No se pudo actualizar la información. El archivo de datos guardado no es válido.');
+    console.error(error);
+  }
+}
+
+// Si otra pestaña del mismo navegador guarda cambios, actualiza esta pantalla.
+window.addEventListener('storage', (evento) => {
+  if (evento.key === STORAGE_KEY && evento.newValue) {
+    try {
+      db = JSON.parse(evento.newValue);
+      actualizarTodo();
+      if (usuarioActual) aplicarPermisos();
+    } catch (error) {
+      console.error('No se pudo sincronizar la información:', error);
+    }
+  }
+});
+
+function esAdmin() { return !!usuarioActual && String(usuarioActual.rol).toLowerCase() === 'admin'; }
+function exigirAdmin() {
+  if (!esAdmin()) { alert('Acceso restringido. Se requiere un usuario Administrativo.'); return false; }
+  return true;
+}
+// Comprueba que la sesión de caja pertenece al usuario conectado y sigue abierta.
+function exigirCajaPropiaAbierta() {
+  if (!usuarioActual) { alert('Inicia sesión primero.'); return false; }
+  const sesion = (db.sesionesCaja || []).find(c => c.id === cajaActiva?.id);
+  if (!sesion || sesion.usuario !== usuarioActual.usuario || sesion.estado !== 'ABIERTA') {
+    cajaActiva = (db.sesionesCaja || []).find(c => c.usuario === usuarioActual.usuario && c.estado === 'ABIERTA') || null;
+    renderCaja();
+    alert('No tienes una caja abierta propia para realizar esta operación.');
+    return false;
+  }
+  cajaActiva = sesion;
+  return true;
+}
+function iniciarSesion() {
+  const nombre = document.getElementById('login-user').value.trim().toLowerCase();
+  const clave = document.getElementById('login-pass').value;
+  const u = (db.usuarios || []).find(x => String(x.usuario).toLowerCase() === nombre && x.clave === clave);
+  if (!u) { document.getElementById('login-error').textContent = 'Usuario o contraseña incorrectos.'; return; }
+  usuarioActual = { usuario: u.usuario, rol: u.rol };
+  cajaActiva = (db.sesionesCaja || []).find(c => c.usuario === u.usuario && c.estado === 'ABIERTA') || null;
+  document.getElementById('login-overlay').style.display = 'none';
+  document.getElementById('session-label').textContent = `${u.usuario} · ${u.rol === 'admin' ? 'Administrativo' : 'Invitado'}`;
+  document.getElementById('logout-button').style.display = 'inline-block';
+  aplicarPermisos();
+  renderCarrito();
+  renderCaja();
+  if (esAdmin() && db.ventas.length && Date.now() - (db.ultimoRespaldo || 0) > 7 * 864e5) alert('Hace más de 7 días que no guarda un respaldo. Use "Guardar Respaldo en PC".');
+}
+function cerrarSesion() {
+  usuarioActual = null;
+  cajaActiva = null;
+  document.getElementById('login-user').value = '';
+  document.getElementById('login-pass').value = '';
+  document.getElementById('login-overlay').style.display = 'flex';
+  document.getElementById('session-label').textContent = '';
+  document.getElementById('logout-button').style.display = 'none';
+  document.querySelectorAll('.serial-col').forEach(el => el.classList.remove('hidden-by-role'));
+}
+function puedeAccederTab(tabId) {
+  if (esAdmin()) return true;
+  // El invitado opera el POS y consulta/imprime cotizaciones y facturas; no ve garantías ni series.
+  return ['pos', 'historial', 'proformas', 'caja'].includes(tabId);
+}
+function aplicarPermisos() {
+  const invitado = usuarioActual && usuarioActual.rol !== 'admin';
+  const tabsInvitado = ['pos', 'historial', 'proformas', 'caja'];
+  document.querySelectorAll('.nav-tabs button').forEach(b => {
+    const m = b.getAttribute('onclick') || '';
+    const match = m.match(/cambiarTab\('([^']+)'/);
+    const tabId = match ? match[1] : '';
+    b.classList.toggle('hidden-by-role', !!invitado && !tabsInvitado.includes(tabId));
+  });
+  document.getElementById('admin-header-actions').classList.toggle('hidden-by-role', !!invitado);
+  document.querySelectorAll('.kpi-grid').forEach(el => el.classList.toggle('hidden-by-role', !!invitado));
+  document.getElementById('user-admin-box').classList.toggle('hidden-by-role', !!invitado);
+  document.querySelectorAll('.serial-col').forEach(el => el.classList.toggle('hidden-by-role', !!invitado));
+  document.body.classList.toggle('cajero', !!invitado);
+  document.getElementById('pos-descuento').disabled = !!invitado;
+  document.querySelector('#pos-tipo option[value="Nota de Crédito"]').disabled = !!invitado;
+  if (invitado) { document.getElementById('pos-descuento').value = 0; document.getElementById('pos-tipo').value = 'Consumidor Final (POS)'; toggleCamposCliente(); }
+  const info = document.getElementById('historial-permiso-info');
+  if (info) info.textContent = invitado
+    ? 'Modo consulta: puedes revisar e imprimir facturas y cotizaciones. No puedes modificar ni eliminar comprobantes.'
+    : 'Consulta de comprobantes. Los recibos emitidos no se modifican desde esta pantalla.';
+  if (invitado) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+    document.getElementById('tab-pos').classList.add('active');
+    document.querySelectorAll('.nav-tabs button').forEach(b => b.classList.remove('active'));
+    const posBtn = [...document.querySelectorAll('.nav-tabs button')].find(b => (b.getAttribute('onclick') || '').includes("cambiarTab('pos'"));
+    if (posBtn) posBtn.classList.add('active');
+  }
+}
+function renderUsuarios() {
+  const body = document.getElementById('usuarios-body');
+  if (!body) return;
+  body.innerHTML = (db.usuarios || []).map((u, i) => `<tr><td>${u.usuario}</td><td>${u.rol === 'admin' ? 'Administrativo' : 'Invitado'}</td><td>${u.usuario === 'admin' ? '<span class="badge badge-ok">Cuenta principal</span>' : `<button class="btn btn-danger btn-sm" onclick="eliminarUsuario(${i})">Eliminar</button>`}</td></tr>`).join('');
+}
+function crearUsuario() {
+  if (!exigirAdmin()) return;
+  const usuario = document.getElementById('usr-nombre').value.trim();
+  const clave = document.getElementById('usr-clave').value;
+  const rol = document.getElementById('usr-rol').value;
+  if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(usuario)) { alert('El usuario debe tener entre 3 y 24 caracteres (letras, números, punto, guion o guion bajo).'); return; }
+  if (clave.length < 4) { alert('La contraseña debe tener al menos 4 caracteres.'); return; }
+  if (db.usuarios.some(u => u.usuario.toLowerCase() === usuario.toLowerCase())) { alert('Ese nombre de usuario ya existe.'); return; }
+  db.usuarios.push({ usuario, clave, rol });
+  document.getElementById('usr-nombre').value = ''; document.getElementById('usr-clave').value = '';
+  guardarDB(); alert('Usuario creado correctamente.');
+}
+function eliminarUsuario(i) {
+  if (!exigirAdmin()) return;
+  const u = db.usuarios[i];
+  if (!u || u.usuario === 'admin') { alert('No se puede eliminar la cuenta principal admin.'); return; }
+  if (u.usuario === usuarioActual.usuario) { alert('No puedes eliminar el usuario con el que has iniciado sesión.'); return; }
+  if (confirm(`¿Eliminar el usuario ${u.usuario}?`)) { db.usuarios.splice(i, 1); guardarDB(); }
+}
+
+function fmt(n) {
+  return '$' + Number(n || 0).toFixed(2);
+}
+
+function hoyISO() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+}
+
+function sumarDias(fechaISO, dias) {
+  const d = new Date(fechaISO + 'T00:00:00');
+  d.setDate(d.getDate() + Number(dias || 0));
+  return d.toISOString().split('T')[0];
+}
+
+function cambiarTab(tabId, btn) {
+  if (!usuarioActual) return;
+  if (!puedeAccederTab(tabId)) {
+    alert('Tu usuario Invitado puede utilizar Punto de Venta y consultar cotizaciones y facturas.');
+    return;
+  }
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-tabs button').forEach(b => b.classList.remove('active'));
+  const panel = document.getElementById('tab-' + tabId);
+  if (!panel) return;
+  panel.classList.add('active');
+  if (tabId === 'reportes') renderReportes();
+  if (btn) btn.classList.add('active');
+  else {
+    const tabBtn = [...document.querySelectorAll('.nav-tabs button')].find(b => (b.getAttribute('onclick') || '').includes(`cambiarTab('${tabId}'`));
+    if (tabBtn) tabBtn.classList.add('active');
+  }
+}
+
+function calcPrecios(prod) {
+  const tasaIva = prod.iva === 'SI' ? (db.config.iva / 100) : 0;
+  const costoIva = prod.costo * (1 + tasaIva);
+  const pvpSinIva = prod.costo * (1 + (prod.margen / 100));
+  const pvpConIva = pvpSinIva * (1 + tasaIva);
+  return { tasaIva, costoIva, pvpSinIva, pvpConIva };
+}
+
+function actualizarTodo() {
+  actualizarListaClientes();
+  document.getElementById('hdr-empresa').textContent = db.config.nombre;
+  document.getElementById('pos-iva-pct').textContent = db.config.iva;
+
+  // Config inputs
+  document.getElementById('cfg-nombre').value = db.config.nombre;
+  document.getElementById('cfg-ruc').value = db.config.ruc;
+  document.getElementById('cfg-dir').value = db.config.dir;
+  document.getElementById('cfg-tel').value = db.config.tel;
+  document.getElementById('cfg-iva').value = db.config.iva;
+  document.getElementById('cfg-min').value = db.config.stockMin;
+
+  renderSelectProductos();
+  renderInventario();
+  renderCarrito();
+  renderCompras();
+  renderVentas();
+  renderProformas();
+  renderGarantias();
+  renderCxC();
+  renderCxP();
+  renderKPIs();
+  renderUsuarios();
+  renderCaja();
+}
+
+function renderKPIs() {
+  const hoy = hoyISO();
+  let ventasHoy = 0;
+  db.ventas.forEach(v => {
+    if (v.fecha === hoy) {
+      ventasHoy += (v.tipo === 'Nota de Crédito') ? -v.total : v.total;
+    }
+  });
+  let valorInv = 0;
+  db.productos.forEach(p => {
+    const { costoIva } = calcPrecios(p);
+    valorInv += p.stock * costoIva;
+  });
+  const totalCxC = db.cxc.reduce((acc, item) => acc + Math.max(0, item.total - item.abonado), 0);
+  const totalCxP = db.cxp.reduce((acc, item) => acc + Math.max(0, item.total - item.pagado), 0);
+
+  document.getElementById('kpi-ventas-hoy').textContent = fmt(ventasHoy);
+  document.getElementById('kpi-valor-inv').textContent = fmt(valorInv);
+  document.getElementById('kpi-cxc').textContent = fmt(totalCxC);
+  document.getElementById('kpi-cxp').textContent = fmt(totalCxP);
+}
+
+function renderSelectProductos() {
+  const selPos = document.getElementById('pos-producto');
+  const selComp = document.getElementById('comp-prod');
+  const elegido = selPos.value;
+  selPos.innerHTML = '';
+  selComp.innerHTML = '';
+  db.productos.forEach(p => {
+    const { pvpConIva } = calcPrecios(p);
+    const opt1 = document.createElement('option');
+    opt1.value = p.cod;
+    opt1.textContent = `${p.cod} - ${p.desc} | PVP: ${fmt(pvpConIva)} (Stock: ${p.stock})`;
+    selPos.appendChild(opt1);
+
+    const opt2 = document.createElement('option');
+    opt2.value = p.cod;
+    opt2.textContent = `${p.cod} - ${p.desc} (Stock actual: ${p.stock})`;
+    selComp.appendChild(opt2);
+  });
+  if (db.productos.some(p => p.cod === elegido)) selPos.value = elegido;
+}
+
+// INVENTARIO
+function guardarProducto() {
+  if (!exigirAdmin()) return;
+  const cod = document.getElementById('inv-cod').value.trim().toUpperCase();
+  const desc = document.getElementById('inv-desc').value.trim();
+  const iva = document.getElementById('inv-iva').value;
+  const costo = parseFloat(document.getElementById('inv-costo').value) || 0;
+  const margen = parseFloat(document.getElementById('inv-margen').value) || 0;
+  const stock = parseInt(document.getElementById('inv-stock').value) || 0;
+
+  if (!cod || !desc) return alert('Ingrese código y descripción del producto.');
+
+  const idx = db.productos.findIndex(p => p.cod === cod);
+  if (idx >= 0) {
+    db.productos[idx] = { cod, desc, iva, costo, margen, stock };
+  } else {
+    db.productos.push({ cod, desc, iva, costo, margen, stock });
+  }
+  document.getElementById('inv-cod').value = '';
+  document.getElementById('inv-desc').value = '';
+  guardarDB();
+}
+
+function editarProducto(cod) {
+  if (!exigirAdmin()) return;
+  const p = db.productos.find(x => x.cod === cod);
+  if (!p) return;
+  document.getElementById('inv-cod').value = p.cod;
+  document.getElementById('inv-desc').value = p.desc;
+  document.getElementById('inv-iva').value = p.iva;
+  document.getElementById('inv-costo').value = p.costo;
+  document.getElementById('inv-margen').value = p.margen;
+  document.getElementById('inv-stock').value = p.stock;
+}
+
+function eliminarProducto(cod) {
+  if (!exigirAdmin()) return;
+  if (!confirm('¿Eliminar este producto del catálogo?')) return;
+  db.productos = db.productos.filter(p => p.cod !== cod);
+  guardarDB();
+}
+
+function renderInventario() {
+  const filtro = (document.getElementById('buscar-inv').value || '').toLowerCase();
+  const tbody = document.getElementById('inv-body');
+  tbody.innerHTML = '';
+
+  db.productos.filter(p => p.cod.toLowerCase().includes(filtro) || p.desc.toLowerCase().includes(filtro)).forEach(p => {
+    const { costoIva, pvpSinIva, pvpConIva } = calcPrecios(p);
+    let badge = '<span class="badge badge-ok">DISPONIBLE</span>';
+    if (p.stock <= 0) badge = '<span class="badge badge-out">AGOTADO</span>';
+    else if (p.stock <= db.config.stockMin) badge = '<span class="badge badge-low">STOCK BAJO</span>';
+
+    tbody.innerHTML += `
+      <tr>
+        <td><strong>${p.cod}</strong></td>
+        <td>${p.desc}</td>
+        <td class="center">${p.iva}</td>
+        <td class="num">${fmt(p.costo)}</td>
+        <td class="num">${fmt(costoIva)}</td>
+        <td class="num">${p.margen}%</td>
+        <td class="num">${fmt(pvpSinIva)}</td>
+        <td class="num"><strong>${fmt(pvpConIva)}</strong></td>
+        <td class="center"><strong>${p.stock}</strong></td>
+        <td class="center">${badge}</td>
+        <td class="center">
+          <button class="btn btn-primary btn-sm" onclick="editarProducto('${p.cod}')">✏️</button>
+          <button class="btn btn-danger btn-sm" onclick="eliminarProducto('${p.cod}')">🗑️</button>
+        </td>
+      </tr>
+    `;
+  });
+}
+
+// COMPRAS / INGRESO MERCADERÍA
+function registrarCompra() {
+  if (!exigirAdmin()) return;
+  const fac = document.getElementById('comp-fac').value.trim() || 'S/N';
+  const prov = document.getElementById('comp-prov').value.trim() || 'Proveedor General';
+  const ruc = document.getElementById('comp-ruc').value.trim();
+  const cod = document.getElementById('comp-prod').value;
+  const cant = parseInt(document.getElementById('comp-cant').value) || 0;
+  const costoUnit = parseFloat(document.getElementById('comp-costo').value);
+  const pago = document.getElementById('comp-pago').value;
+  const plazo = parseInt(document.getElementById('comp-plazo').value) || 30;
+
+  const prod = db.productos.find(p => p.cod === cod);
+  if (!prod || cant <= 0) return alert('Seleccione un producto y cantidad válida.');
+
+  const costoFinal = !isNaN(costoUnit) && costoUnit > 0 ? costoUnit : prod.costo;
+  prod.costo = costoFinal;
+  prod.stock += cant;
+
+  const tasaIva = prod.iva === 'SI' ? (db.config.iva / 100) : 0;
+  const subtotal = costoFinal * cant;
+  const ivaVal = subtotal * tasaIva;
+  const total = subtotal + ivaVal;
+  const fecha = hoyISO();
+
+  db.compras.unshift({ fecha, fac, prov, cod, desc: prod.desc, cant, subtotal, iva: ivaVal, total, pago });
+
+  if (pago === 'Crédito') {
+    db.cxp.unshift({
+      id: Date.now(),
+      fac, prov, ruc, fecha,
+      vencimiento: sumarDias(fecha, plazo),
+      total, pagado: 0
+    });
+  }
+
+  document.getElementById('comp-fac').value = '';
+  document.getElementById('comp-costo').value = '';
+  guardarDB();
+  alert('Mercadería ingresada y stock actualizado.');
+}
+
+function renderCompras() {
+  const tbody = document.getElementById('comp-body');
+  tbody.innerHTML = '';
+  db.compras.forEach(c => {
+    tbody.innerHTML += `
+      <tr>
+        <td>${c.fecha}</td>
+        <td>${c.fac}</td>
+        <td>${c.prov}</td>
+        <td>${c.cod} - ${c.desc}</td>
+        <td class="center">${c.cant}</td>
+        <td class="num">${fmt(c.subtotal)}</td>
+        <td class="num">${fmt(c.iva)}</td>
+        <td class="num"><strong>${fmt(c.total)}</strong></td>
+        <td class="center">${c.pago}</td>
+      </tr>
+    `;
+  });
+}
+
+// PUNTO DE VENTA (POS)
+function toggleCamposCliente() {
+  const tipo = document.getElementById('pos-tipo').value;
+  if (tipo === 'Consumidor Final (POS)') {
+    document.getElementById('pos-ruc').value = '9999999999999';
+    document.getElementById('pos-cliente').value = 'CONSUMIDOR FINAL';
+  } else {
+    if (document.getElementById('pos-ruc').value === '9999999999999') {
+      document.getElementById('pos-ruc').value = '';
+      document.getElementById('pos-cliente').value = '';
+    }
+  }
+}
+
+function agregarAlCarrito() {
+  const cod = document.getElementById('pos-producto').value;
+  const cant = parseInt(document.getElementById('pos-cantidad').value) || 1;
+  const tipo = document.getElementById('pos-tipo').value;
+  const prod = db.productos.find(p => p.cod === cod);
+  if (!prod || cant <= 0) return;
+
+  const existente = carrito.find(item => item.cod === cod);
+  const cantTotal = (existente ? existente.cant : 0) + cant;
+
+  // Se permite armar el carrito para una cotización aunque no exista stock.
+  // La disponibilidad se valida al emitir la factura, nunca al guardar la proforma.
+
+  const { tasaIva, pvpSinIva } = calcPrecios(prod);
+  if (existente) {
+    existente.cant += cant;
+  } else {
+    carrito.push({ cod: prod.cod, desc: prod.desc, cant, pvpSinIva, tasaIva, costo: prod.costo, seriales: [] });
+  }
+  document.getElementById('pos-cantidad').value = 1;
+  renderCarrito();
+}
+
+function actualizarSerialesCarrito(idx, valor) {
+  const item = carrito[idx];
+  if (!item) return;
+  item.seriales = valor.split(',').map(x => x.trim()).filter(Boolean);
+  if (item.seriales.length && item.seriales.length !== Number(item.cant)) {
+    alert(`Registre un número de serie por cada unidad. Cantidad: ${item.cant}; números ingresados: ${item.seriales.length}.`);
+  }
+}
+
+function quitarDelCarrito(idx) {
+  carrito.splice(idx, 1);
+  renderCarrito();
+}
+
+function limpiarCarrito() {
+  carrito = [];
+  proformaEnConversion = null;
+  document.getElementById('pos-descuento').value = 0;
+  document.getElementById('pos-recibido').value = '';
+  elegirIva(false);
+}
+
+let ventaSinIva = false;
+function tasaVenta(item) { return ventaSinIva ? 0 : item.tasaIva; }
+function itemsVenta() {
+  return carrito.map(i => ({ ...i, tasaIva: tasaVenta(i), tasaBase: i.tasaIva }));
+}
+function elegirIva(sin) {
+  ventaSinIva = sin;
+  [['btn-con-iva', !sin], ['btn-sin-iva', sin]].forEach(([id, activo]) => {
+    const b = document.getElementById(id);
+    b.className = 'btn ' + (activo ? 'btn-primary' : 'btn-secondary');
+    b.setAttribute('aria-pressed', activo);
+  });
+  renderCarrito();
+}
+function renderCarrito() {
+  const tbody = document.getElementById('carrito-body');
+  tbody.innerHTML = '';
+  let subAcum = 0;
+  let ivaAcum = 0;
+
+  carrito.forEach((item, idx) => {
+    if (!Array.isArray(item.seriales)) item.seriales = [];
+    const sub = item.pvpSinIva * item.cant;
+    const iva = sub * tasaVenta(item);
+    subAcum += sub;
+    ivaAcum += iva;
+    tbody.innerHTML += `
+      <tr>
+        <td>${item.cod}</td>
+        <td>${item.desc}</td>
+        <td class="center" style="white-space:nowrap"><button class="btn btn-secondary btn-sm" onclick="cambiarCantidad(${idx},-1)">−</button> <b>${item.cant}</b> <button class="btn btn-secondary btn-sm" onclick="cambiarCantidad(${idx},1)">+</button></td>
+        <td class="num">${fmt(item.pvpSinIva)}</td>
+        <td class="num">${fmt(iva)}</td>
+        <td class="num">${fmt(sub + iva)}</td>
+        <td class="serial-col"><input type="text" value="${(item.seriales || []).join(', ')}" placeholder="S/N separados por coma" onchange="actualizarSerialesCarrito(${idx}, this.value)" style="min-width:180px;"></td>
+        <td class="center"><button class="btn btn-danger btn-sm" onclick="quitarDelCarrito(${idx})">X</button></td>
+      </tr>
+    `;
+  });
+
+  const desc = parseFloat(document.getElementById('pos-descuento').value) || 0;
+  const factorDesc = subAcum > 0 ? Math.max(0, (subAcum - desc) / subAcum) : 1;
+  const subNeto = Math.max(0, subAcum - desc);
+  const ivaNeto = ivaAcum * factorDesc;
+  const total = subNeto + ivaNeto;
+
+  document.getElementById('pos-sub').textContent = fmt(subAcum);
+  document.getElementById('pos-desc-lbl').textContent = fmt(desc);
+  document.getElementById('pos-iva').textContent = fmt(ivaNeto);
+  document.getElementById('pos-total').textContent = fmt(total);
+  calcularVuelto();
+}
+
+function cambiarCantidad(i, paso) {
+  carrito[i].cant += paso;
+  if (carrito[i].cant <= 0) carrito.splice(i, 1);
+  renderCarrito();
+}
+function recibir(valor) {
+  document.getElementById('pos-recibido').value = valor ?? document.getElementById('pos-total').textContent.replace('$', '');
+  calcularVuelto();
+}
+document.addEventListener('keydown', e => {
+  if (!usuarioActual || !document.getElementById('tab-pos').classList.contains('active')) return;
+  if (e.key === 'F2') { e.preventDefault(); document.getElementById('pos-producto').focus(); }
+  if (e.key === 'F9' && !e.repeat && document.getElementById('modal-recibo').style.display !== 'flex') { e.preventDefault(); procesarVenta(); }
+});
+
+function calcularVuelto() {
+  const esEfectivo = document.getElementById('pos-pago').value === 'Efectivo';
+  document.getElementById('caja-efectivo').style.display = esEfectivo ? '' : 'none';
+  if (!esEfectivo) document.getElementById('pos-recibido').value = '';
+  const total = Number(document.getElementById('pos-total').textContent.replace('$', ''));
+  const valor = document.getElementById('pos-recibido').value;
+  const dif = Math.round((Number(valor) - total) * 100) / 100;
+  const falta = valor !== '' && dif < 0;
+  document.getElementById('pos-vuelto-lbl').textContent = falta ? 'Falta:' : 'Vuelto:';
+  const salida = document.getElementById('pos-vuelto');
+  salida.textContent = fmt(valor === '' ? 0 : Math.abs(dif));
+  salida.style.color = falta ? 'var(--red)' : 'var(--green)';
+}
+
+function procesarVenta() {
+  if (!usuarioActual) return alert('Inicia sesión antes de emitir una venta.');
+  if (!cajaActiva || cajaActiva.estado !== 'ABIERTA') return alert('Primero debes iniciar tu turno en la pestaña Mi Caja / Turno.');
+  if (carrito.length === 0) return alert('Agregue al menos un producto al carrito.');
+
+  const tipo = document.getElementById('pos-tipo').value;
+  let pago = document.getElementById('pos-pago').value;
+  const rebaja = parseFloat(document.getElementById('pos-descuento').value) || 0;
+  const bruto = carrito.reduce((a, i) => a + i.pvpSinIva * i.cant, 0);
+  if (rebaja < 0 || rebaja > bruto) return alert('El descuento no puede ser negativo ni mayor que el subtotal.');
+  if (!esAdmin() && (rebaja > 0 || tipo === 'Nota de Crédito')) return alert('Solo un Administrativo puede hacer descuentos o notas de crédito.');
+  let origen = null;
+  if (tipo === 'Nota de Crédito') {
+    const n = (prompt('Número del comprobante original (ej. FAC-00001):') || '').trim().toUpperCase();
+    origen = db.ventas.find(v => v.numero === n && v.tipo !== 'Nota de Crédito');
+    if (!origen) return alert('No existe ese comprobante. No se emitió la nota de crédito.');
+    const contar = (lista, cod) => lista.filter(i => i.cod === cod).reduce((a, i) => a + Number(i.cant), 0);
+    const previas = db.ventas.filter(v => v.origen === n).flatMap(v => v.items);
+    const excede = carrito.find(i => contar(previas, i.cod) + i.cant > contar(origen.items, i.cod));
+    if (excede) return alert(`Se devuelve más de lo vendido en ${n}: ${excede.desc}.`);
+    if (!!origen.sinIva !== ventaSinIva) return alert(`${n} se emitió ${origen.sinIva ? 'sin' : 'con'} IVA. Elija la misma opción para la nota de crédito.`);
+    if (origen.pago === 'Crédito') pago = 'Crédito';
+  }
+  let recibido = null;
+  const entregado = document.getElementById('pos-recibido').value;
+  if (pago === 'Efectivo' && tipo !== 'Nota de Crédito' && entregado !== '') {
+    recibido = Number(entregado);
+    const aPagar = Number(document.getElementById('pos-total').textContent.replace('$', ''));
+    if (recibido < aPagar) return alert(`El efectivo no alcanza. Faltan ${fmt(aPagar - recibido)}.`);
+  }
+  if (tipo !== 'Nota de Crédito') {
+    for (const item of carrito) {
+      const prod = db.productos.find(p => p.cod === item.cod);
+      if (!prod || Number(item.cant) > Number(prod.stock)) {
+        return alert(`No se puede emitir. Stock insuficiente para ${item.desc}. Disponible: ${prod ? prod.stock : 0}.`);
+      }
+    }
+  }
+  for (const item of carrito) {
+    const seriales = Array.isArray(item.seriales) ? item.seriales.filter(Boolean) : [];
+    if (seriales.length && seriales.length !== Number(item.cant)) {
+      return alert(`El producto ${item.desc} requiere un número de serie por cada unidad. Cantidad: ${item.cant}; S/N ingresados: ${seriales.length}.`);
+    }
+    if (new Set(seriales).size !== seriales.length) return alert(`Hay números de serie repetidos en ${item.desc}.`);
+  }
+  const ruc = document.getElementById('pos-ruc').value.trim() || '9999999999999';
+  const cliente = document.getElementById('pos-cliente').value.trim() || 'CONSUMIDOR FINAL';
+  const desc = parseFloat(document.getElementById('pos-descuento').value) || 0;
+  const plazo = parseInt(document.getElementById('pos-plazo').value) || 30;
+
+  let subAcum = 0, ivaAcum = 0;
+  carrito.forEach(item => {
+    const sub = item.pvpSinIva * item.cant;
+    subAcum += sub;
+    ivaAcum += sub * tasaVenta(item);
+  });
+
+  const factorDesc = subAcum > 0 ? Math.max(0, (subAcum - desc) / subAcum) : 1;
+  const subNeto = Math.max(0, subAcum - desc);
+  const ivaNeto = ivaAcum * factorDesc;
+  const total = subNeto + ivaNeto;
+
+  // Actualizar inventario automáticamente
+  carrito.forEach(item => {
+    const prod = db.productos.find(p => p.cod === item.cod);
+    if (prod) {
+      if (tipo === 'Nota de Crédito') {
+        prod.stock += item.cant;
+      } else {
+        prod.stock = Math.max(0, prod.stock - item.cant);
+      }
+    }
+  });
+
+  const prefijo = tipo === 'Factura' ? 'FAC' : (tipo === 'Nota de Crédito' ? 'NC' : 'POS');
+  const numero = `${prefijo}-${String(db.secuencial).padStart(5, '0')}`;
+  db.secuencial++;
+
+  const fecha = hoyISO();
+  const venta = {
+    numero, fecha, tipo, cliente, ruc, pago,
+    vendedor: usuarioActual.usuario, cajaId: cajaActiva.id,
+    items: JSON.parse(JSON.stringify(itemsVenta())), sinIva: ventaSinIva,
+    proformaOrigen: proformaEnConversion || null,
+    origen: origen ? origen.numero : null,
+    recibido,
+    subtotal: subNeto, descuento: desc, iva: ivaNeto, total
+  };
+  db.ventas.unshift(venta);
+  if (proformaEnConversion) {
+    const cot = db.proformas.find(x => x.numero === proformaEnConversion);
+    if (cot) { cot.estado = 'CONVERTIDA'; cot.factura = numero; }
+    proformaEnConversion = null;
+  }
+  (venta.items || []).forEach(item => {
+    (item.seriales || []).forEach(sn => db.garantias.unshift({
+      sn, cod: item.cod, desc: item.desc, cliente, ruc, comprobante: numero, fecha, tipo
+    }));
+  });
+
+  if (pago === 'Crédito' && tipo !== 'Nota de Crédito') {
+    db.cxc.unshift({
+      id: Date.now(),
+      fac: numero, cliente, ruc, fecha,
+      vencimiento: sumarDias(fecha, plazo),
+      total, abonado: 0
+    });
+  }
+
+  if (origen && origen.pago === 'Crédito') {
+    const c = db.cxc.find(x => x.fac === origen.numero);
+    if (c) {
+      const saldo = Math.max(0, c.total - c.abonado);
+      c.total -= Math.min(saldo, total);
+      if (total > saldo + 0.009) alert(`Devuelva ${fmt(total - saldo)} al cliente en efectivo (anótelo aparte si lo necesita).`);
+    }
+  }
+  limpiarCarrito();
+  guardarDB();
+  mostrarRecibo(numero);
+}
+
+// ======================================================
+// TURNO DE CAJA (AUTOMÁTICO) + EXPORTACIÓN A EXCEL
+// ======================================================
+function dinero(n) { return Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100; }
+function escaparHTML(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function ventasDeSesion(sesion) {
+  if (!sesion) return [];
+  return (db.ventas || []).filter(v => v.cajaId === sesion.id);
+}
+
+function resumenSesionCaja(sesion) {
+  const lista = ventasDeSesion(sesion);
+  const ventasPorPago = {};
+  let totalNeto = 0;
+  let totalEfectivo = 0;
+  let cantComprobantes = 0;
+  lista.forEach(v => {
+    const signo = v.tipo === 'Nota de Crédito' ? -1 : 1;
+    const monto = signo * Number(v.total || 0);
+    totalNeto = dinero(totalNeto + monto);
+    if (v.pago === 'Efectivo') totalEfectivo = dinero(totalEfectivo + monto);
+    const metodo = v.pago || 'No especificado';
+    ventasPorPago[metodo] = dinero((ventasPorPago[metodo] || 0) + monto);
+    cantComprobantes++;
+  });
+  const esperado = dinero(Number(sesion.fondoInicial || 0) + totalEfectivo);
+  return {
+    ventas: totalEfectivo,
+    ingresos: 0,
+    egresos: 0,
+    retiros: 0,
+    esperado,
+    ventasPorPago,
+    totalNeto,
+    cantComprobantes
+  };
+}
+
+function abrirMiCaja() {
+  if (!usuarioActual) return alert('Inicia sesión primero.');
+  if (cajaActiva && cajaActiva.estado === 'ABIERTA') return alert('Ya tienes una sesión de caja abierta.');
+  const otra = (db.sesionesCaja || []).find(c => c.usuario === usuarioActual.usuario && c.estado === 'ABIERTA');
+  if (otra) { cajaActiva = otra; renderCaja(); return alert('Ya existe una caja abierta para este usuario.'); }
+  const fondo = Number(document.getElementById('caja-fondo').value);
+  if (!Number.isFinite(fondo) || fondo < 0) return alert('Ingresa un fondo inicial válido.');
+  cajaActiva = {
+    id: 'CJ-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    usuario: usuarioActual.usuario,
+    fechaApertura: new Date().toLocaleString('es-EC'),
+    fechaISO: hoyISO(),
+    fondoInicial: dinero(fondo),
+    notaApertura: '',
+    estado: 'ABIERTA',
+    movimientos: []
+  };
+  if (!Array.isArray(db.sesionesCaja)) db.sesionesCaja = [];
+  db.sesionesCaja.unshift(cajaActiva);
+  guardarDB();
+  renderCaja();
+  alert('Turno iniciado. Todas tus ventas del POS quedarán asociadas a este turno. Al terminar, exporta el Excel y cierra el turno.');
+}
+
+function cerrarMiCaja() {
+  if (!exigirCajaPropiaAbierta()) return;
+  const r = resumenSesionCaja(cajaActiva);
+  const msg = `Resumen del turno\n\nComprobantes: ${r.cantComprobantes}\nTotal neto vendido: ${fmt(r.totalNeto)}\nEfectivo (ventas): ${fmt(r.ventas)}\nFondo + efectivo: ${fmt(r.esperado)}\n\n¿Cerrar el turno?\n(Puedes exportar el Excel antes o después desde el historial.)`;
+  if (!confirm(msg)) return;
+  // Ofrecer exportar antes de cerrar
+  const arqueo = {
+    id: 'TRN-' + Date.now(),
+    sesionId: cajaActiva.id,
+    usuario: cajaActiva.usuario,
+    fechaApertura: cajaActiva.fechaApertura,
+    fechaCierre: new Date().toLocaleString('es-EC'),
+    fondoInicial: cajaActiva.fondoInicial,
+    ventasEfectivo: r.ventas,
+    ventasPorPago: r.ventasPorPago,
+    totalNeto: r.totalNeto,
+    cantComprobantes: r.cantComprobantes,
+    efectivoEsperado: r.esperado,
+    automatico: true,
+    estado: 'CERRADO'
+  };
+  cajaActiva.estado = 'CERRADA';
+  cajaActiva.fechaCierre = arqueo.fechaCierre;
+  cajaActiva.arqueoId = arqueo.id;
+  if (!Array.isArray(db.arqueosCaja)) db.arqueosCaja = [];
+  db.arqueosCaja.unshift(arqueo);
+  cajaActiva = null;
+  guardarDB();
+  renderCaja();
+  alert('Turno cerrado correctamente.');
+}
+
+function exportarVentasTurno(sesionOpcional) {
+  if (!usuarioActual) return alert('Inicia sesión primero.');
+  let sesion = sesionOpcional || cajaActiva;
+  if (!sesion) {
+    // permitir reexportar el último turno cerrado del usuario
+    const ultimo = (db.sesionesCaja || []).find(c => c.usuario === usuarioActual.usuario && c.estado === 'CERRADA');
+    if (!ultimo) return alert('No hay un turno activo ni cerrado reciente para exportar.');
+    sesion = ultimo;
+  }
+  if (!esAdmin() && sesion.usuario !== usuarioActual.usuario) {
+    return alert('Solo puedes exportar tus propios turnos.');
+  }
+  const ventas = ventasDeSesion(sesion).slice().reverse();
+  if (!ventas.length) return alert('Este turno aún no tiene ventas registradas.');
+
+  const d = n => ({ d: dinero(n) });
+  const signo = v => (v.tipo === 'Nota de Crédito' ? -1 : 1);
+  let sub = 0, desc = 0, iva = 0, total = 0;
+  const pagos = {};
+  const productos = {};
+  const filasVentas = [];
+  const filasDetalle = [];
+
+  ventas.forEach(v => {
+    const k = signo(v);
+    sub += k * Number(v.subtotal || 0);
+    desc += k * Number(v.descuento || 0);
+    iva += k * Number(v.iva || 0);
+    total += k * Number(v.total || 0);
+    pagos[v.pago || 'No especificado'] = (pagos[v.pago || 'No especificado'] || 0) + k * Number(v.total || 0);
+    filasVentas.push([
+      v.fecha, v.numero, v.tipo, v.cliente, v.ruc, v.pago, v.vendedor || sesion.usuario,
+      d(k * Number(v.subtotal || 0)), d(k * Number(v.descuento || 0)), d(k * Number(v.iva || 0)), d(k * Number(v.total || 0))
+    ]);
+    (v.items || []).forEach(i => {
+      const base = k * Number(i.pvpSinIva || 0) * Number(i.cant || 0);
+      const imp = base * Number(i.tasaIva || 0);
+      filasDetalle.push([
+        v.fecha, v.numero, i.cod, i.desc, k * Number(i.cant || 0),
+        d(Number(i.pvpSinIva || 0)), d(base), d(imp), d(base + imp),
+        (i.seriales || []).join(', ')
+      ]);
+      const p = productos[i.cod] || (productos[i.cod] = { desc: i.desc, cant: 0, base: 0, total: 0 });
+      p.cant += k * Number(i.cant || 0);
+      p.base += base;
+      p.total += base + imp;
+    });
+  });
+
+  const r = resumenSesionCaja(sesion);
+  const hojas = [
+    {
+      nombre: 'Resumen del turno',
+      anchos: [36, 22],
+      filas: [
+        ['Concepto', 'Valor'],
+        ['Negocio', db.config.nombre],
+        ['Usuario / cajero', sesion.usuario],
+        ['ID sesión', sesion.id],
+        ['Apertura', sesion.fechaApertura],
+        ['Cierre / exportación', sesion.fechaCierre || new Date().toLocaleString('es-EC')],
+        ['Fondo inicial', d(sesion.fondoInicial || 0)],
+        ['Comprobantes emitidos', ventas.length],
+        ['Subtotal sin IVA', d(sub)],
+        ['Descuentos', d(desc)],
+        ['IVA', d(iva)],
+        ['TOTAL NETO VENDIDO', d(total)],
+        ['Efectivo (ventas)', d(r.ventas)],
+        ['Fondo + efectivo esperado', d(r.esperado)],
+        ...Object.entries(pagos).map(([k, t]) => ['Total en ' + k, d(t)])
+      ]
+    },
+    {
+      nombre: 'Comprobantes',
+      anchos: [12, 13, 24, 28, 16, 14, 12, 12, 12, 11, 12],
+      filas: [
+        ['Fecha', 'Número', 'Tipo', 'Cliente', 'RUC / Cédula', 'Forma de pago', 'Vendedor', 'Subtotal', 'Descuento', 'IVA', 'Total'],
+        ...filasVentas
+      ]
+    },
+    {
+      nombre: 'Detalle productos',
+      anchos: [12, 13, 12, 36, 10, 13, 13, 11, 13, 28],
+      filas: [
+        ['Fecha', 'Comprobante', 'Código', 'Producto', 'Cantidad', 'Precio sin IVA', 'Base', 'IVA', 'Total', 'Números de serie'],
+        ...filasDetalle
+      ]
+    },
+    {
+      nombre: 'Productos vendidos',
+      anchos: [12, 36, 12, 16, 16],
+      filas: [
+        ['Código', 'Producto', 'Unidades', 'Base', 'Total'],
+        ...Object.entries(productos).sort((a, b) => b[1].cant - a[1].cant).map(([c, p]) => [c, p.desc, p.cant, d(p.base), d(p.total)])
+      ]
+    },
+    {
+      nombre: 'Por forma de pago',
+      anchos: [22, 16],
+      filas: [
+        ['Forma de pago', 'Total'],
+        ...Object.entries(pagos).map(([k, t]) => [k, d(t)])
+      ]
+    }
+  ];
+
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([crearXlsx(hojas)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const tag = (sesion.fechaISO || hoyISO()) + '_' + (sesion.usuario || 'caja');
+  a.download = `Ventas_Turno_${tag}.xlsx`;
+  a.click();
+  alert('Excel del turno exportado correctamente.');
+}
+
+
+function exportarVentasDelDia() {
+  if (!usuarioActual) return alert('Inicia sesión primero.');
+  const fecha = hoyISO();
+  let ventas = (db.ventas || []).filter(v => v.fecha === fecha);
+  // Invitado solo ve las suyas; admin ve todas del día
+  if (!esAdmin()) {
+    ventas = ventas.filter(v => v.vendedor === usuarioActual.usuario);
+  }
+  ventas = ventas.slice().reverse();
+  if (!ventas.length) {
+    return alert(esAdmin()
+      ? 'No hay ventas registradas el día de hoy (' + fecha + ').'
+      : 'No tienes ventas registradas el día de hoy (' + fecha + ').');
+  }
+
+  const d = n => ({ d: dinero(n) });
+  const signo = v => (v.tipo === 'Nota de Crédito' ? -1 : 1);
+  let sub = 0, desc = 0, iva = 0, total = 0;
+  const pagos = {};
+  const porVendedor = {};
+  const productos = {};
+  const filasVentas = [];
+  const filasDetalle = [];
+
+  ventas.forEach(v => {
+    const k = signo(v);
+    sub += k * Number(v.subtotal || 0);
+    desc += k * Number(v.descuento || 0);
+    iva += k * Number(v.iva || 0);
+    total += k * Number(v.total || 0);
+    const pago = v.pago || 'No especificado';
+    pagos[pago] = (pagos[pago] || 0) + k * Number(v.total || 0);
+    const vend = v.vendedor || 'Sin usuario';
+    porVendedor[vend] = (porVendedor[vend] || 0) + k * Number(v.total || 0);
+    filasVentas.push([
+      v.fecha, v.numero, v.tipo, v.cliente, v.ruc, v.pago, vend,
+      d(k * Number(v.subtotal || 0)), d(k * Number(v.descuento || 0)), d(k * Number(v.iva || 0)), d(k * Number(v.total || 0))
+    ]);
+    (v.items || []).forEach(i => {
+      const base = k * Number(i.pvpSinIva || 0) * Number(i.cant || 0);
+      const imp = base * Number(i.tasaIva || 0);
+      filasDetalle.push([
+        v.fecha, v.numero, i.cod, i.desc, k * Number(i.cant || 0),
+        d(Number(i.pvpSinIva || 0)), d(base), d(imp), d(base + imp),
+        (i.seriales || []).join(', ')
+      ]);
+      const p = productos[i.cod] || (productos[i.cod] = { desc: i.desc, cant: 0, base: 0, total: 0 });
+      p.cant += k * Number(i.cant || 0);
+      p.base += base;
+      p.total += base + imp;
+    });
+  });
+
+  const hojas = [
+    {
+      nombre: 'Resumen del día',
+      anchos: [36, 22],
+      filas: [
+        ['Concepto', 'Valor'],
+        ['Negocio', db.config.nombre],
+        ['Fecha del reporte', fecha],
+        ['Generado por', usuarioActual.usuario],
+        ['Exportado el', new Date().toLocaleString('es-EC')],
+        ['Comprobantes del día', ventas.length],
+        ['Subtotal sin IVA', d(sub)],
+        ['Descuentos', d(desc)],
+        ['IVA', d(iva)],
+        ['TOTAL NETO DEL DÍA', d(total)],
+        ...Object.entries(pagos).map(([k, t]) => ['Total en ' + k, d(t)]),
+        ...Object.entries(porVendedor).map(([k, t]) => ['Vendedor: ' + k, d(t)])
+      ]
+    },
+    {
+      nombre: 'Comprobantes',
+      anchos: [12, 13, 22, 28, 16, 14, 12, 12, 12, 11, 12],
+      filas: [
+        ['Fecha', 'Número', 'Tipo', 'Cliente', 'RUC / Cédula', 'Forma de pago', 'Vendedor', 'Subtotal', 'Descuento', 'IVA', 'Total'],
+        ...filasVentas
+      ]
+    },
+    {
+      nombre: 'Detalle productos',
+      anchos: [12, 13, 12, 36, 10, 13, 13, 11, 13, 28],
+      filas: [
+        ['Fecha', 'Comprobante', 'Código', 'Producto', 'Cantidad', 'Precio sin IVA', 'Base', 'IVA', 'Total', 'Números de serie'],
+        ...filasDetalle
+      ]
+    },
+    {
+      nombre: 'Productos vendidos',
+      anchos: [12, 36, 12, 16, 16],
+      filas: [
+        ['Código', 'Producto', 'Unidades', 'Base', 'Total'],
+        ...Object.entries(productos).sort((a, b) => b[1].cant - a[1].cant).map(([c, p]) => [c, p.desc, p.cant, d(p.base), d(p.total)])
+      ]
+    },
+    {
+      nombre: 'Por forma de pago',
+      anchos: [22, 16],
+      filas: [
+        ['Forma de pago', 'Total'],
+        ...Object.entries(pagos).map(([k, t]) => [k, d(t)])
+      ]
+    }
+  ];
+
+  if (esAdmin() && Object.keys(porVendedor).length) {
+    hojas.push({
+      nombre: 'Por vendedor',
+      anchos: [22, 16],
+      filas: [
+        ['Vendedor', 'Total neto'],
+        ...Object.entries(porVendedor).sort((a, b) => b[1] - a[1]).map(([k, t]) => [k, d(t)])
+      ]
+    });
+  }
+
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([crearXlsx(hojas)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = `Ventas_del_dia_${fecha}.xlsx`;
+  a.click();
+  alert('Excel del día exportado: ' + ventas.length + ' comprobante(s) del ' + fecha + '.');
+}
+
+function exportarTurnoPorId(sesionId) {
+  const s = (db.sesionesCaja || []).find(x => x.id === sesionId);
+  if (!s) return alert('No se encontró la sesión.');
+  exportarVentasTurno(s);
+}
+
+function renderCaja() {
+  const estado = document.getElementById('caja-estado');
+  if (!estado) return;
+  if (!usuarioActual) {
+    estado.textContent = 'Inicia sesión para consultar tu caja.';
+    return;
+  }
+  cajaActiva = (db.sesionesCaja || []).find(c => c.usuario === usuarioActual.usuario && c.estado === 'ABIERTA') || null;
+  const apertura = document.getElementById('caja-apertura');
+  const ops = document.getElementById('caja-operaciones');
+  const aviso = document.getElementById('aviso-caja');
+  if (aviso) aviso.style.display = cajaActiva ? 'none' : 'block';
+  if (apertura) apertura.style.display = cajaActiva ? 'none' : 'grid';
+  if (ops) ops.style.display = cajaActiva ? 'block' : 'none';
+
+  if (cajaActiva) {
+    const r = resumenSesionCaja(cajaActiva);
+    estado.innerHTML = `<b>TURNO ABIERTO</b> · ${escaparHTML(cajaActiva.usuario)} · Desde ${escaparHTML(cajaActiva.fechaApertura)}<br>` +
+      `Fondo inicial: <b>${fmt(cajaActiva.fondoInicial)}</b> · Comprobantes: <b>${r.cantComprobantes}</b> · Total neto: <b>${fmt(r.totalNeto)}</b>`;
+    const resumenEl = document.getElementById('caja-resumen');
+    if (resumenEl) {
+      resumenEl.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi"><span>Total neto del turno</span><strong>${fmt(r.totalNeto)}</strong></div>
+          <div class="kpi"><span>Ventas en efectivo</span><strong>${fmt(r.ventas)}</strong></div>
+          <div class="kpi"><span>Fondo + efectivo</span><strong>${fmt(r.esperado)}</strong></div>
+          <div class="kpi"><span>Comprobantes</span><strong>${r.cantComprobantes}</strong></div>
+        </div>
+        <h3>Ventas por forma de pago</h3>
+        <table><thead><tr><th>Forma de pago</th><th class="num">Total</th></tr></thead>
+        <tbody>${Object.entries(r.ventasPorPago).map(([k, v]) => `<tr><td>${escaparHTML(k)}</td><td class="num">${fmt(v)}</td></tr>`).join('') || '<tr><td colspan="2">Sin ventas todavía</td></tr>'}</tbody></table>`;
+    }
+  } else {
+    estado.innerHTML = '<b>NO HAY TURNO ABIERTO</b> · Pulse “Iniciar turno” para comenzar a vender.';
+    const resumenEl = document.getElementById('caja-resumen');
+    if (resumenEl) resumenEl.innerHTML = '';
+  }
+
+  const propios = (db.arqueosCaja || []).filter(a => a.usuario === usuarioActual.usuario);
+  const historial = document.getElementById('caja-historial');
+  if (historial) {
+    historial.innerHTML = propios.length
+      ? `<div style="overflow-x:auto"><table><thead><tr>
+          <th>Turno</th><th>Apertura</th><th>Cierre</th><th>Comprobantes</th><th>Total neto</th><th>Efectivo</th>
+        </tr></thead><tbody>${propios.map(a => `<tr>
+            <td>${escaparHTML(a.id)}</td>
+            <td>${escaparHTML(a.fechaApertura)}</td>
+            <td>${escaparHTML(a.fechaCierre)}</td>
+            <td class="num">${a.cantComprobantes != null ? a.cantComprobantes : '—'}</td>
+            <td class="num">${a.totalNeto != null ? fmt(a.totalNeto) : '—'}</td>
+            <td class="num">${fmt(a.ventasEfectivo)}</td>
+          </tr>`).join('')}</tbody></table></div>`
+      : '<p>Aún no tienes turnos cerrados.</p>';
+  }
+
+  const admin = document.getElementById('admin-arqueos-card');
+  if (admin) {
+    admin.style.display = esAdmin() ? 'block' : 'none';
+    const adminContenido = document.getElementById('admin-arqueos');
+    if (!esAdmin()) {
+      if (adminContenido) adminContenido.innerHTML = '';
+    } else if (adminContenido) {
+      const todas = db.arqueosCaja || [];
+      const abiertas = (db.sesionesCaja || []).filter(c => c.estado === 'ABIERTA');
+      adminContenido.innerHTML = `
+        <h3>Sesiones abiertas</h3>
+        ${abiertas.length ? `<div style="overflow-x:auto"><table><tr><th>Usuario</th><th>Apertura</th><th>Fondo</th><th>Total neto</th></tr>
+          ${abiertas.map(c => {
+            const r = resumenSesionCaja(c);
+            return `<tr><td>${escaparHTML(c.usuario)}</td><td>${escaparHTML(c.fechaApertura)}</td><td>${fmt(c.fondoInicial)}</td><td>${fmt(r.totalNeto)}</td></tr>`;
+          }).join('')}</table></div>` : '<p>No hay sesiones abiertas.</p>'}
+        <h3>Turnos cerrados</h3>
+        ${todas.length ? `<div style="overflow-x:auto"><table><tr><th>Usuario</th><th>Turno</th><th>Cierre</th><th>Total neto</th><th>Efectivo</th></tr>
+          ${todas.map(a => `<tr>
+            <td>${escaparHTML(a.usuario)}</td>
+            <td>${escaparHTML(a.id)}</td>
+            <td>${escaparHTML(a.fechaCierre)}</td>
+            <td class="num">${a.totalNeto != null ? fmt(a.totalNeto) : '—'}</td>
+            <td class="num">${fmt(a.ventasEfectivo)}</td>
+          </tr>`).join('')}</table></div>` : '<p>No hay turnos cerrados.</p>'}`;
+    }
+  }
+}
+
+// COTIZACIONES / PROFORMAS: no modifican existencias.
+function guardarProforma() {
+  if (!carrito.length) return alert('Agregue productos al carrito antes de guardar la cotización.');
+  const cliente = document.getElementById('pos-cliente').value.trim() || 'CONSUMIDOR FINAL';
+  const ruc = document.getElementById('pos-ruc').value.trim() || '9999999999999';
+  let subtotal = 0, iva = 0;
+  carrito.forEach(it => { const base = it.pvpSinIva * it.cant; subtotal += base; iva += base * tasaVenta(it); });
+  const descuento = parseFloat(document.getElementById('pos-descuento').value) || 0;
+  const factor = subtotal > 0 ? Math.max(0, (subtotal - descuento) / subtotal) : 1;
+  const fecha = hoyISO();
+  const numero = `PRO-${String(db.secuencial).padStart(5, '0')}`;
+  db.secuencial++;
+  db.proformas.unshift({
+    numero, fecha, vencimiento: sumarDias(fecha, 7), cliente, ruc,
+    subtotal: Math.max(0, subtotal - descuento), descuento,
+    iva: iva * factor, total: Math.max(0, subtotal - descuento) + iva * factor,
+    items: JSON.parse(JSON.stringify(itemsVenta())), sinIva: ventaSinIva, estado: 'VIGENTE'
+  });
+  guardarDB();
+  alert(`Cotización ${numero} guardada. Válida hasta ${sumarDias(fecha, 7)}. El stock no ha sido modificado.`);
+}
+
+function renderProformas() {
+  const tbody = document.getElementById('proformas-body');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+  (db.proformas || []).forEach(c => {
+    if (c.estado === 'VIGENTE' && c.vencimiento < hoyISO()) c.estado = 'VENCIDA';
+    const estado = c.estado || (c.vencimiento < hoyISO() ? 'VENCIDA' : 'VIGENTE');
+    const ver = `<button class="btn btn-primary btn-sm" onclick="abrirProforma('${c.numero}')">👁️ Ver / Imprimir</button>`;
+    const accion = esAdmin()
+      ? `${ver} ${estado === 'VIGENTE' ? `<button class="btn btn-success btn-sm" onclick="convertirProforma('${c.numero}')">🧾 Convertir a factura</button>` : '<span class="muted">Sin acciones</span>'}`
+      : `${ver} <span class="badge">Solo consulta</span>`;
+    tbody.innerHTML += `<tr><td><strong>${c.numero}</strong></td><td>${c.fecha}</td><td>${c.vencimiento}</td><td>${c.cliente}</td><td class="num">${fmt(c.total)}</td><td>${estado}</td><td>${accion}</td></tr>`;
+  });
+}
+
+function abrirProforma(numero) {
+  const c = (db.proformas || []).find(x => x.numero === numero);
+  if (!c) return alert('No se encontró la cotización.');
+  const cfg = db.config || {};
+  const filas = (c.items || []).map(it => `<tr>
+    <td style="padding:8px;border-bottom:1px solid #ddd;">${it.cod || ''}</td>
+    <td style="padding:8px;border-bottom:1px solid #ddd;">${it.desc || ''}</td>
+    <td style="padding:8px;text-align:center;border-bottom:1px solid #ddd;">${it.cant}</td>
+    <td style="padding:8px;text-align:right;border-bottom:1px solid #ddd;">${fmt(it.pvpSinIva)}</td>
+    <td style="padding:8px;text-align:right;border-bottom:1px solid #ddd;">${fmt(it.pvpSinIva * it.cant * (it.tasaIva || 0))}</td>
+    <td style="padding:8px;text-align:right;border-bottom:1px solid #ddd;">${fmt(it.pvpSinIva * it.cant * (1 + (it.tasaIva || 0)))}</td>
+  </tr>`).join('');
+  document.getElementById('proforma-detalle-contenido').innerHTML = `
+    <div style="text-align:center;margin-bottom:18px;">
+      <h2 style="margin:0 0 5px;">${cfg.nombre || 'MI NEGOCIO'}</h2>
+      <div>RUC: ${cfg.ruc || ''} · ${cfg.dir || ''}</div><div>${cfg.tel || ''}</div>
+      <h2 style="margin:18px 0 4px;">COTIZACIÓN / PROFORMA</h2>
+      <strong>${c.numero}</strong>
+    </div>
+    <div style="display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap;margin-bottom:15px;">
+      <div><strong>Cliente:</strong> ${c.cliente || 'CONSUMIDOR FINAL'}<br><strong>RUC/CI:</strong> ${c.ruc || ''}</div>
+      <div><strong>Fecha:</strong> ${c.fecha}<br><strong>Válida hasta:</strong> ${c.vencimiento}<br><strong>Estado:</strong> ${c.estado || 'VIGENTE'}</div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <thead><tr style="background:#f1f5f9;"><th style="padding:8px;text-align:left;">Código</th><th style="padding:8px;text-align:left;">Producto</th><th style="padding:8px;">Cant.</th><th style="padding:8px;text-align:right;">P. unitario</th><th style="padding:8px;text-align:right;">IVA</th><th style="padding:8px;text-align:right;">Total</th></tr></thead>
+      <tbody>${filas}</tbody>
+    </table>
+    <div style="max-width:320px;margin:18px 0 0 auto;">
+      <div style="display:flex;justify-content:space-between;padding:4px;"><span>Subtotal:</span><strong>${fmt(c.subtotal + (c.descuento || 0))}</strong></div>
+      <div style="display:flex;justify-content:space-between;padding:4px;"><span>Descuento:</span><strong>${fmt(c.descuento || 0)}</strong></div>
+      <div style="display:flex;justify-content:space-between;padding:4px;"><span>IVA:</span><strong>${fmt(c.iva || 0)}</strong></div>
+      <div style="display:flex;justify-content:space-between;padding:8px;border-top:2px solid #222;font-size:18px;"><strong>TOTAL:</strong><strong>${fmt(c.total)}</strong></div>
+    </div>
+    <p style="margin-top:24px;text-align:center;font-size:12px;">Documento de cotización. No representa una factura ni confirma el pago.</p>`;
+  document.getElementById('modal-proforma').style.display = 'flex';
+}
+function cerrarProforma() { document.getElementById('modal-proforma').style.display = 'none'; }
+function imprimirProforma() { window.print(); }
+
+function convertirProforma(numero) {
+  if (!exigirAdmin()) return;
+  const c = (db.proformas || []).find(x => x.numero === numero);
+  if (!c) return alert('No se encontró la cotización.');
+  if (c.estado !== 'VIGENTE' || c.vencimiento < hoyISO()) {
+    c.estado = 'VENCIDA';
+    guardarDB();
+    return alert('Esta cotización ya venció y no se puede convertir.');
+  }
+  for (const item of c.items) {
+    const prod = db.productos.find(p => p.cod === item.cod);
+    if (!prod || Number(prod.stock) < Number(item.cant)) {
+      return alert(`Stock insuficiente para convertir ${numero}. Producto: ${item.desc}. Disponible: ${prod ? prod.stock : 0}; requerido: ${item.cant}.`);
+    }
+  }
+  carrito = JSON.parse(JSON.stringify(c.items));
+  carrito.forEach(it => { if (!Array.isArray(it.seriales)) it.seriales = []; it.tasaIva = it.tasaBase ?? it.tasaIva; });
+  elegirIva(!!c.sinIva);
+  document.getElementById('pos-tipo').value = 'Factura';
+  document.getElementById('pos-ruc').value = c.ruc;
+  document.getElementById('pos-cliente').value = c.cliente;
+  document.getElementById('pos-descuento').value = c.descuento || 0;
+  proformaEnConversion = c.numero;
+  cambiarTab('pos', document.querySelector('.nav-tabs button'));
+  renderCarrito();
+  alert(`Cotización ${numero} cargada. Revise los números de serie y presione "Emitir e Imprimir Recibo" para emitir la factura.`);
+}
+
+function renderGarantias() {
+  const tbody = document.getElementById('garantias-body');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+  (db.garantias || []).forEach(g => {
+    tbody.innerHTML += `<tr><td><strong>${g.sn}</strong></td><td>${g.desc}</td><td>${g.cod}</td><td>${g.cliente}</td><td>${g.comprobante}</td><td>${g.fecha}</td></tr>`;
+  });
+}
+
+function renderVentas() {
+  const tbody = document.getElementById('ventas-body');
+  tbody.innerHTML = '';
+  db.ventas.forEach(v => {
+    tbody.innerHTML += `
+      <tr>
+        <td><strong>${v.numero}</strong></td>
+        <td>${v.fecha}</td>
+        <td>${v.tipo}</td>
+        <td>${v.cliente}</td>
+        <td>${v.ruc}</td>
+        <td class="num">${fmt(v.subtotal)}</td>
+        <td class="num">${fmt(v.iva)}</td>
+        <td class="num"><strong>${fmt(v.total)}</strong></td>
+        <td class="serial-col">${(v.items || []).flatMap(it => (it.seriales || []).map(sn => `${it.cod}: ${sn}`)).join('<br>') || '-'}</td>
+        <td class="center">${v.pago}</td>
+        <td class="center"><button class="btn btn-primary btn-sm" onclick="mostrarRecibo('${v.numero}')">🖨️ Ver / Imprimir</button></td>
+      </tr>
+    `;
+  });
+}
+
+// IMPRESIÓN DE RECIBO
+function mostrarRecibo(numero) {
+  const v = db.ventas.find(x => x.numero === numero);
+  if (!v) return;
+
+  let filasItems = '';
+  v.items.forEach(it => {
+    filasItems += `
+      <tr>
+        <td>${it.cant}x ${it.desc}${esAdmin() && (it.seriales || []).length ? `<br>S/N: ${(it.seriales || []).join(', ')}` : ''}</td>
+        <td style="text-align:right;">${fmt(it.pvpSinIva * it.cant)}</td>
+      </tr>
+    `;
+  });
+
+  const cont = document.getElementById('recibo-contenido');
+  cont.innerHTML = `
+    <h3>${db.config.nombre}</h3>
+    <p>RUC: ${db.config.ruc}</p>
+    <p>${db.config.dir}</p>
+    <p>Tel: ${db.config.tel}</p>
+    <div class="recibo-line"></div>
+    <p><strong>${v.tipo.toUpperCase()}</strong></p>
+    <p>N°: ${v.numero}</p>
+    <p>Fecha: ${v.fecha}</p>
+    <div class="recibo-line"></div>
+    <div>Cliente: ${v.cliente}</div>
+    <div>RUC/CI: ${v.ruc}</div>
+    <div>Pago: ${v.pago}</div>
+    <div class="recibo-line"></div>
+    <table class="recibo-table">
+      <thead><tr><th style="text-align:left;">Cant / Descripción</th><th style="text-align:right;">Valor</th></tr></thead>
+      <tbody>${filasItems}</tbody>
+    </table>
+    <div class="recibo-line"></div>
+    <div style="display:flex; justify-content:space-between;"><span>Subtotal:</span><span>${fmt(v.subtotal)}</span></div>
+    <div style="display:flex; justify-content:space-between;"><span>Descuento:</span><span>${fmt(v.descuento)}</span></div>
+    <div style="display:flex; justify-content:space-between;"><span>IVA (${v.sinIva ? 0 : db.config.iva}%):</span><span>${fmt(v.iva)}</span></div>
+    <div style="display:flex; justify-content:space-between; font-weight:bold; font-size:14px; margin-top:4px;">
+      <span>TOTAL:</span><span>${fmt(v.total)}</span>
+    </div>
+    ${v.recibido != null ? `<div style="display:flex; justify-content:space-between;"><span>Recibido:</span><span>${fmt(v.recibido)}</span></div>
+    <div style="display:flex; justify-content:space-between;"><span>Vuelto:</span><span>${fmt(v.recibido - Number(v.total.toFixed(2)))}</span></div>` : ''}
+    <div class="recibo-line"></div>
+    <p>¡Gracias por su compra!</p>
+    <div class="no-print" style="margin-top:14px; display:flex; gap:8px; justify-content:center;">
+      <button class="btn btn-primary" onclick="window.print()">🖨️ Imprimir</button>
+      <button class="btn btn-secondary" onclick="cerrarRecibo()">Cerrar</button>
+    </div>
+  `;
+  document.getElementById('modal-recibo').style.display = 'flex';
+}
+
+function cerrarRecibo() {
+  document.getElementById('modal-recibo').style.display = 'none';
+}
+
+// CUENTAS POR COBRAR Y PAGAR
+function renderCxC() {
+  const tbody = document.getElementById('cxc-body');
+  tbody.innerHTML = '';
+  db.cxc.forEach((c, idx) => {
+    const saldo = Math.max(0, c.total - c.abonado);
+    const estado = saldo <= 0.009
+      ? '<span class="badge badge-ok">PAGADO</span>'
+      : '<span class="badge badge-low">PENDIENTE</span>';
+    tbody.innerHTML += `
+      <tr>
+        <td><strong>${c.fac}</strong></td>
+        <td>${c.cliente} (${c.ruc})</td>
+        <td>${c.fecha}</td>
+        <td>${c.vencimiento}</td>
+        <td class="num">${fmt(c.total)}</td>
+        <td class="num">${fmt(c.abonado)}</td>
+        <td class="num"><strong>${fmt(saldo)}</strong></td>
+        <td class="center">${estado}</td>
+        <td class="center">
+          ${saldo > 0.009 ? `<button class="btn btn-success btn-sm" onclick="abonarCxC(${idx})">+ Abono</button>` : '-'}
+        </td>
+      </tr>
+    `;
+  });
+}
+
+function abonarCxC(idx) {
+  if (!exigirAdmin()) return;
+  const c = db.cxc[idx];
+  const saldo = c.total - c.abonado;
+  const monto = parseFloat(prompt(`Saldo pendiente: ${fmt(saldo)}
+Ingrese monto del abono:`, saldo.toFixed(2)));
+  if (!isNaN(monto) && monto > 0) {
+    c.abonado = Math.min(c.total, c.abonado + monto);
+    guardarDB();
+  }
+}
+
+function renderCxP() {
+  const tbody = document.getElementById('cxp-body');
+  tbody.innerHTML = '';
+  db.cxp.forEach((c, idx) => {
+    const saldo = Math.max(0, c.total - c.pagado);
+    const estado = saldo <= 0.009
+      ? '<span class="badge badge-ok">PAGADO</span>'
+      : '<span class="badge badge-out">POR PAGAR</span>';
+    tbody.innerHTML += `
+      <tr>
+        <td><strong>${c.fac}</strong></td>
+        <td>${c.prov}</td>
+        <td>${c.fecha}</td>
+        <td>${c.vencimiento}</td>
+        <td class="num">${fmt(c.total)}</td>
+        <td class="num">${fmt(c.pagado)}</td>
+        <td class="num"><strong>${fmt(saldo)}</strong></td>
+        <td class="center">${estado}</td>
+        <td class="center">
+          ${saldo > 0.009 ? `<button class="btn btn-success btn-sm" onclick="pagarCxP(${idx})">+ Pagar</button>` : '-'}
+        </td>
+      </tr>
+    `;
+  });
+}
+
+function pagarCxP(idx) {
+  if (!exigirAdmin()) return;
+  const c = db.cxp[idx];
+  const saldo = c.total - c.pagado;
+  const monto = parseFloat(prompt(`Saldo por pagar: ${fmt(saldo)}
+Ingrese monto del pago:`, saldo.toFixed(2)));
+  if (!isNaN(monto) && monto > 0) {
+    c.pagado = Math.min(c.total, c.pagado + monto);
+    guardarDB();
+  }
+}
+
+// CONFIGURACIÓN Y RESPALDOS LOCALES
+function guardarConfig() {
+  if (!exigirAdmin()) return;
+  db.config.nombre = document.getElementById('cfg-nombre').value.trim();
+  db.config.ruc = document.getElementById('cfg-ruc').value.trim();
+  db.config.dir = document.getElementById('cfg-dir').value.trim();
+  db.config.tel = document.getElementById('cfg-tel').value.trim();
+  db.config.iva = parseFloat(document.getElementById('cfg-iva').value) || 0;
+  db.config.stockMin = parseInt(document.getElementById('cfg-min').value) || 1;
+  guardarDB();
+  alert('Configuración guardada en la computadora.');
+}
+
+function exportarRespaldoJSON() {
+  if (!exigirAdmin()) return;
+  db.ultimoRespaldo = Date.now();
+  guardarDB();
+  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Respaldo_POS_Local_${hoyISO()}.json`;
+  a.click();
+}
+
+function importarRespaldoJSON(event) {
+  if (!exigirAdmin()) return;
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      db = JSON.parse(e.target.result);
+      guardarDB();
+      alert('Base de datos restaurada correctamente.');
+    } catch (err) {
+      alert('Archivo de respaldo inválido.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function exportarExcel() {
+  if (!exigirAdmin()) return;
+  if (!db.ventas.length) return alert('Todavía no hay ventas para exportar.');
+  const ventas = [...db.ventas].reverse();
+  const signo = v => v.tipo === 'Nota de Crédito' ? -1 : 1;
+  const d = n => ({ d: dinero(n) });
+  const filasVentas = [], filasDetalle = [], productos = {}, pagos = {};
+  let sub = 0, desc = 0, iva = 0, total = 0;
+  ventas.forEach(v => {
+    const k = signo(v);
+    sub += k * v.subtotal; desc += k * (v.descuento || 0); iva += k * v.iva; total += k * v.total;
+    pagos[v.pago] = (pagos[v.pago] || 0) + k * v.total;
+    filasVentas.push([v.fecha, v.numero, v.tipo, v.cliente, v.ruc, v.pago, v.vendedor || '', d(k * v.subtotal), d(k * (v.descuento || 0)), d(k * v.iva), d(k * v.total)]);
+    (v.items || []).forEach(i => {
+      const base = k * i.pvpSinIva * i.cant, imp = base * (i.tasaIva || 0);
+      filasDetalle.push([v.fecha, v.numero, i.cod, i.desc, k * i.cant, d(i.pvpSinIva), d(base), d(imp), d(base + imp), (i.seriales || []).join(', ')]);
+      const p = productos[i.cod] || (productos[i.cod] = { desc: i.desc, cant: 0, base: 0, total: 0 });
+      p.cant += k * i.cant; p.base += base; p.total += base + imp;
+    });
+  });
+  const turnos = [...(db.arqueosCaja || [])].reverse().map(a => [a.usuario, a.fechaApertura, a.fechaCierre, d(a.fondoInicial), d(a.ventasEfectivo), d(a.otrosIngresos), d(a.egresos), d(a.retiros), d(a.efectivoEsperado)]);
+  const hojas = [
+    { nombre: 'Resumen', anchos: [34, 18], filas: [
+      ['Concepto', 'Valor'], ['Negocio', db.config.nombre], ['Exportado el', new Date().toLocaleString('es-EC')], ['Comprobantes', ventas.length],
+      ['Subtotal sin IVA', d(sub)], ['Descuentos aplicados', d(desc)], ['IVA', d(iva)], ['TOTAL VENDIDO', d(total)],
+      ...Object.entries(pagos).map(([k, t]) => ['Total en ' + k, d(t)])] },
+    { nombre: 'Ventas', anchos: [12, 13, 24, 30, 16, 14, 12, 13, 12, 11, 13], filas: [['Fecha', 'Número', 'Tipo', 'Cliente', 'RUC / Cédula', 'Forma de pago', 'Vendedor', 'Subtotal', 'Descuento', 'IVA', 'Total'], ...filasVentas] },
+    { nombre: 'Detalle', anchos: [12, 13, 12, 36, 10, 13, 13, 11, 13, 30], filas: [['Fecha', 'Comprobante', 'Código', 'Producto', 'Cantidad', 'Precio sin IVA', 'Base (antes desc.)', 'IVA', 'Total (antes desc.)', 'Números de serie'], ...filasDetalle] },
+    { nombre: 'Productos vendidos', anchos: [12, 36, 12, 18, 20], filas: [['Código', 'Producto', 'Unidades', 'Base (antes desc.)', 'Total (antes desc.)'],
+      ...Object.entries(productos).sort((a, b) => b[1].cant - a[1].cant).map(([c, p]) => [c, p.desc, p.cant, d(p.base), d(p.total)])] },
+    { nombre: 'Turnos cerrados', anchos: [12, 22, 22, 13, 16, 12, 12, 12, 18], filas: [['Usuario', 'Apertura', 'Cierre', 'Fondo', 'Ventas efectivo', 'Entradas', 'Gastos', 'Retiros', 'Efectivo calculado'], ...turnos] }
+  ];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([crearXlsx(hojas)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = `Ventas_POS_${hoyISO()}.xlsx`;
+  a.click();
+}
+// Genera un archivo Excel sin librerías ni conexión a Internet.
+function crearXlsx(hojas) {
+  const x = v => escaparHTML(v).replace(/&#39;/g, "'").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+  const cab = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const ns = 'http://schemas.openxmlformats.org/';
+  const col = i => String.fromCharCode(65 + i);
+  const celda = (v, r, c) => {
+    const ref = col(c) + (r + 1), titulo = r === 0 ? ' s="1"' : '';
+    if (v && typeof v === 'object') return `<c r="${ref}" s="2"><v>${v.d}</v></c>`;
+    if (typeof v === 'number') return `<c r="${ref}"><v>${v}</v></c>`;
+    return `<c r="${ref}" t="inlineStr"${titulo}><is><t>${x(v ?? '')}</t></is></c>`;
+  };
+  const archivos = {
+    '[Content_Types].xml': `<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`,
+    '_rels/.rels': `<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${ns}officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/workbook.xml': `<workbook xmlns="${ns}spreadsheetml/2006/main" xmlns:r="${ns}officeDocument/2006/relationships"><sheets>${hojas.map((h, i) => `<sheet name="${x(h.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${ns}package/2006/relationships">${hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="${ns}officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId99" Type="${ns}officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    'xl/styles.xml': `<styleSheet xmlns="${ns}spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1A365D"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="4" applyNumberFormat="1"/></cellXfs></styleSheet>`
+  };
+  hojas.forEach((h, i) => {
+    archivos[`xl/worksheets/sheet${i + 1}.xml`] = `<worksheet xmlns="${ns}spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${h.anchos.map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${h.filas.map((f, r) => `<row r="${r + 1}">${f.map((v, c) => celda(v, r, c)).join('')}</row>`).join('')}</sheetData>${i ? `<autoFilter ref="A1:${col(h.anchos.length - 1)}${h.filas.length}"/>` : ''}</worksheet>`;
+  });
+  // Empaquetado ZIP sin compresión
+  const enc = new TextEncoder(), partes = [], indice = [];
+  const crc = b => { let c = -1; for (const n of b) { c ^= n; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return (c ^ -1) >>> 0; };
+  const bytes = campos => { const o = []; campos.forEach(([v, n]) => { for (let k = 0; k < n; k++) o.push((v >>> (8 * k)) & 255); }); return new Uint8Array(o); };
+  let pos = 0;
+  Object.entries(archivos).forEach(([nombre, texto]) => {
+    const n = enc.encode(nombre), c = enc.encode(cab + texto), suma = crc(c);
+    const datos = [[20, 2], [0, 2], [0, 2], [0, 2], [33, 2], [suma, 4], [c.length, 4], [c.length, 4], [n.length, 2], [0, 2]];
+    partes.push(bytes([[0x04034b50, 4], ...datos]), n, c);
+    indice.push(bytes([[0x02014b50, 4], [20, 2], ...datos, [0, 2], [0, 2], [0, 2], [0, 4], [pos, 4]]), n);
+    pos += 30 + n.length + c.length;
+  });
+  const tam = indice.reduce((a, b) => a + b.length, 0), num = indice.length / 2;
+  const fin = bytes([[0x06054b50, 4], [0, 2], [0, 2], [num, 2], [num, 2], [tam, 4], [pos, 4], [0, 2]]);
+  const todo = [...partes, ...indice, fin];
+  const salida = new Uint8Array(todo.reduce((a, b) => a + b.length, 0));
+  todo.reduce((off, b) => (salida.set(b, off), off + b.length), 0);
+  return salida;
+}
+function agregarPorCodigo() {
+  const caja = document.getElementById('pos-codigo');
+  const p = db.productos.find(x => x.cod.toUpperCase() === caja.value.trim().toUpperCase());
+  if (!p) return alert('Código no encontrado.');
+  document.getElementById('pos-producto').value = p.cod;
+  agregarAlCarrito();
+  caja.value = '';
+}
+function clientesGuardados() {
+  const m = new Map();
+  db.ventas.forEach(v => { if (v.ruc !== '9999999999999' && !m.has(v.ruc)) m.set(v.ruc, v.cliente); });
+  return m;
+}
+function completarCliente() {
+  const nombre = clientesGuardados().get(document.getElementById('pos-ruc').value.trim());
+  if (nombre) document.getElementById('pos-cliente').value = nombre;
+}
+function actualizarListaClientes() {
+  document.getElementById('lista-clientes').innerHTML = [...clientesGuardados()].map(([ruc, n]) => `<option value="${escaparHTML(ruc)}">${escaparHTML(n)}</option>`).join('');
+}
+function cambiarMiClave() {
+  if (!usuarioActual) return;
+  const u = db.usuarios.find(x => x.usuario === usuarioActual.usuario);
+  if (prompt('Contraseña actual:') !== u.clave) return alert('Contraseña actual incorrecta.');
+  const nueva = prompt('Nueva contraseña (mínimo 6 caracteres):') || '';
+  if (nueva.length < 6) return alert('No se cambió: mínimo 6 caracteres.');
+  if (prompt('Repita la nueva contraseña:') !== nueva) return alert('No coinciden. No se cambió.');
+  u.clave = nueva;
+  guardarDB();
+  actualizarPista();
+  alert('Contraseña cambiada.');
+}
+function actualizarPista() {
+  /* pista de claves eliminada del login */
+}
+function renderVentasDiaAdmin() {
+  if (!esAdmin()) return;
+  const input = document.getElementById('rep-dia');
+  const cont = document.getElementById('rep-dia-contenido');
+  if (!input || !cont) return;
+  const fecha = input.value || hoyISO();
+  const ventasDia = (db.ventas || []).filter(v => v.fecha === fecha);
+  const porUsuario = {};
+  let totalBruto = 0, totalNotas = 0, cantidadVentas = 0;
+
+  ventasDia.forEach(v => {
+    const usuario = v.vendedor || 'Usuario no identificado';
+    if (!porUsuario[usuario]) porUsuario[usuario] = { comprobantes: 0, ventas: 0, notas: 0, neto: 0 };
+    const grupo = porUsuario[usuario];
+    const valor = Number(v.total || 0);
+    grupo.comprobantes++;
+    if (v.tipo === 'Nota de Crédito') {
+      grupo.notas += valor;
+      totalNotas += valor;
+      grupo.neto -= valor;
+    } else {
+      grupo.ventas += valor;
+      totalBruto += valor;
+      cantidadVentas++;
+      grupo.neto += valor;
+    }
+  });
+
+  const neto = totalBruto - totalNotas;
+  const filasUsuarios = Object.entries(porUsuario)
+    .sort((a, b) => b[1].neto - a[1].neto)
+    .map(([usuario, g]) => `<tr>
+      <td><strong>${escaparHTML(usuario)}</strong></td>
+      <td class="num">${g.comprobantes}</td>
+      <td class="num">${fmt(g.ventas)}</td>
+      <td class="num">${fmt(g.notas)}</td>
+      <td class="num"><strong>${fmt(g.neto)}</strong></td>
+    </tr>`).join('');
+
+  const filasDetalle = ventasDia.map(v => `<tr>
+    <td>${escaparHTML(v.numero || '')}</td>
+    <td>${escaparHTML(v.vendedor || 'No identificado')}</td>
+    <td>${escaparHTML(v.tipo || '')}</td>
+    <td>${escaparHTML(v.cliente || '')}</td>
+    <td>${escaparHTML(v.pago || '')}</td>
+    <td class="num"><strong>${fmt(v.tipo === 'Nota de Crédito' ? -Number(v.total || 0) : Number(v.total || 0))}</strong></td>
+    <td class="center"><button class="btn btn-primary btn-sm" onclick="mostrarRecibo('${String(v.numero || '').replace(/'/g, "\\'")}')">Ver / Imprimir</button></td>
+  </tr>`).join('');
+
+  cont.innerHTML = `
+    <div class="kpi-grid">
+      <div class="kpi"><span>Ventas brutas</span><strong>${fmt(totalBruto)}</strong></div>
+      <div class="kpi"><span>Notas de crédito</span><strong>${fmt(totalNotas)}</strong></div>
+      <div class="kpi"><span>Total neto del día</span><strong>${fmt(neto)}</strong></div>
+      <div class="kpi"><span>Comprobantes de venta</span><strong>${cantidadVentas}</strong></div>
+    </div>
+    <h3>Resumen por vendedor</h3>
+    <div style="overflow-x:auto;"><table>
+      <thead><tr><th>Usuario</th><th class="num">Comprobantes</th><th class="num">Ventas</th><th class="num">Notas crédito</th><th class="num">Total neto</th></tr></thead>
+      <tbody>${filasUsuarios || '<tr><td colspan="5">No hay ventas registradas para esta fecha.</td></tr>'}</tbody>
+    </table></div>
+    <h3 style="margin-top:20px;">Detalle de comprobantes del día</h3>
+    <div style="overflow-x:auto;"><table>
+      <thead><tr><th>Comprobante</th><th>Vendedor</th><th>Tipo</th><th>Cliente</th><th>Forma de pago</th><th class="num">Total</th><th>Acción</th></tr></thead>
+      <tbody>${filasDetalle || '<tr><td colspan="7">No hay comprobantes para esta fecha.</td></tr>'}</tbody>
+    </table></div>`;
+}
+
+function renderReportes() {
+  if (!esAdmin()) return;
+  const dia = document.getElementById('rep-dia');
+  if (dia && !dia.value) dia.value = hoyISO();
+  renderVentasDiaAdmin();
+  const d = document.getElementById('rep-desde'), h = document.getElementById('rep-hasta');
+  if (!d.value) d.value = hoyISO().slice(0, 8) + '01';
+  if (!h.value) h.value = hoyISO();
+  let neto = 0, total = 0, costo = 0;
+  const top = {};
+  db.ventas.filter(v => v.fecha >= d.value && v.fecha <= h.value).forEach(v => {
+    const signo = v.tipo === 'Nota de Crédito' ? -1 : 1;
+    neto += signo * v.subtotal;
+    total += signo * v.total;
+    v.items.forEach(i => {
+      const c = i.costo ?? db.productos.find(p => p.cod === i.cod)?.costo ?? 0;
+      costo += signo * c * i.cant;
+      top[i.desc] = (top[i.desc] || 0) + signo * i.cant;
+    });
+  });
+  const filas = (lista) => lista.map(([a, b]) => `<tr><td>${escaparHTML(a)}</td><td class="num">${b}</td></tr>`).join('') || '<tr><td colspan="2">Sin datos</td></tr>';
+  const bajos = db.productos.filter(p => p.stock <= db.config.stockMin).map(p => [p.desc, p.stock]);
+  document.getElementById('rep-contenido').innerHTML = `
+    <div class="kpi-grid">
+      <div class="kpi"><span>Total vendido (con IVA)</span><strong>${fmt(total)}</strong></div>
+      <div class="kpi"><span>Ventas sin IVA</span><strong>${fmt(neto)}</strong></div>
+      <div class="kpi"><span>Ganancia bruta estimada</span><strong>${fmt(neto - costo)}</strong></div>
+    </div>
+    <h3>Productos más vendidos</h3><table><tr><th>Producto</th><th class="num">Unidades</th></tr>${filas(Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 10))}</table>
+    <h3>Por reponer</h3><table><tr><th>Producto</th><th class="num">Stock</th></tr>${filas(bajos)}</table>`;
+}
+
+cargarDB();
+actualizarPista();
+</script>
+</body>
+</html>
