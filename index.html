@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sistema POS Local - Inventario, Facturación, CxC y CxP</title>
+<title>Electronicfive - Punto de Venta</title>
 <style>
   :root {
     --navy: #1b365d;
@@ -139,8 +139,8 @@
 
 <header>
   <div>
-    <h1 id="hdr-empresa">SISTEMA POS LOCAL - GESTIÓN COMERCIAL</h1>
-    <small>Almacenamiento 100% Local en tu Computadora (Sin Internet) • IVA Configurable (15%)</small>
+    <h1 id="hdr-empresa">ELECTRONICFIVE</h1>
+    
   </div>
   <div class="header-actions" id="admin-header-actions">
     <button class="btn btn-success btn-sm" onclick="exportarRespaldoJSON()">💾 Guardar Respaldo en PC</button>
@@ -582,7 +582,7 @@ const STORAGE_KEY = 'POS_LOCAL_DB_V2_LIMPIO';
 
 let db = {
   config: {
-    nombre: 'MI NEGOCIO COMERCIAL S.A.',
+    nombre: 'ELECTRONICFIVE',
     ruc: '0990000000001',
     dir: 'Guayaquil, Ecuador',
     tel: '099-999-9999',
@@ -823,6 +823,7 @@ function calcPrecios(prod) {
 
 function actualizarTodo() {
   actualizarListaClientes();
+  if (db.config.nombre === 'MI NEGOCIO COMERCIAL S.A.') db.config.nombre = 'ELECTRONICFIVE';
   document.getElementById('hdr-empresa').textContent = db.config.nombre;
   document.getElementById('pos-iva-pct').textContent = db.config.iva;
 
