@@ -143,6 +143,8 @@
     
   </div>
   <div class="header-actions" id="admin-header-actions">
+    <button class="btn btn-success btn-sm" id="btn-invitados" onclick="alternarInvitados()">🟢 Invitados: ENCENDIDO</button>
+    <button class="btn btn-secondary btn-sm" onclick="cambiarMiClave()">🔑 Cambiar mi clave</button>
     <button class="btn btn-success btn-sm" onclick="exportarRespaldoJSON()">💾 Guardar Respaldo en PC</button>
     <label class="btn btn-secondary btn-sm" style="margin:0; cursor:pointer;">
       📂 Cargar Respaldo
@@ -700,6 +702,8 @@ function iniciarSesion() {
   const clave = document.getElementById('login-pass').value;
   const u = (db.usuarios || []).find(x => String(x.usuario).toLowerCase() === nombre && x.clave === clave);
   if (!u) { document.getElementById('login-error').textContent = 'Usuario o contraseña incorrectos.'; return; }
+  if (String(u.rol).toLowerCase() !== 'admin' && db.invitadosActivos === false) { document.getElementById('login-error').textContent = 'El acceso de invitados está apagado. Consulta al administrador.'; return; }
+  document.getElementById('login-error').textContent = '';
   usuarioActual = { usuario: u.usuario, rol: u.rol };
   cajaActiva = (db.sesionesCaja || []).find(c => c.usuario === u.usuario && c.estado === 'ABIERTA') || null;
   document.getElementById('login-overlay').style.display = 'none';
@@ -725,7 +729,25 @@ function puedeAccederTab(tabId) {
   // El invitado opera el POS y consulta/imprime cotizaciones y facturas; no ve garantías ni series.
   return ['pos', 'historial', 'proformas', 'caja'].includes(tabId);
 }
+function pintarBotonInvitados() {
+  const b = document.getElementById('btn-invitados');
+  const activo = db.invitadosActivos !== false;
+  b.textContent = activo ? '🟢 Invitados: ENCENDIDO' : '🔴 Invitados: APAGADO';
+  b.className = 'btn btn-sm ' + (activo ? 'btn-success' : 'btn-danger');
+}
+function alternarInvitados() {
+  if (!esAdmin()) return;
+  db.invitadosActivos = db.invitadosActivos === false;
+  guardarDB();
+  pintarBotonInvitados();
+}
 function aplicarPermisos() {
+  pintarBotonInvitados();
+  if (usuarioActual && !esAdmin() && db.invitadosActivos === false) {
+    cerrarSesion();
+    document.getElementById('login-error').textContent = 'El administrador apagó el acceso de invitados.';
+    return;
+  }
   const invitado = usuarioActual && usuarioActual.rol !== 'admin';
   const tabsInvitado = ['pos', 'historial', 'proformas', 'caja'];
   document.querySelectorAll('.nav-tabs button').forEach(b => {
