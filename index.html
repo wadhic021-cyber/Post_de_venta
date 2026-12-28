@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Electronicfive - Punto de Venta</title>
+<title>Sistema POS Local - Inventario, Facturación, CxC y CxP</title>
 <style>
   :root {
     --navy: #1b365d;
@@ -134,17 +134,16 @@
   #tab-pos .card { overflow-x:auto; }
   body.cajero header small, body.cajero #refresh-button, body.cajero div:has(> #pos-descuento) { display:none; }
 </style>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
 
 <header>
   <div>
-    <h1 id="hdr-empresa">ELECTRONICFIVE</h1>
-    
+    <h1 id="hdr-empresa">SISTEMA POS LOCAL - GESTIÓN COMERCIAL</h1>
+    <small>Almacenamiento 100% Local en tu Computadora (Sin Internet) • IVA Configurable (15%)</small>
   </div>
   <div class="header-actions" id="admin-header-actions">
-    <button class="btn btn-success btn-sm" id="btn-invitados" onclick="alternarInvitados()">🟢 Invitados: ENCENDIDO</button>
-    <button class="btn btn-secondary btn-sm" onclick="cambiarMiClave()">🔑 Cambiar mi clave</button>
     <button class="btn btn-success btn-sm" onclick="exportarRespaldoJSON()">💾 Guardar Respaldo en PC</button>
     <label class="btn btn-secondary btn-sm" style="margin:0; cursor:pointer;">
       📂 Cargar Respaldo
@@ -188,6 +187,8 @@
       <div class="card">
         <h2>Selección de Productos</h2>
         <div id="aviso-caja">⚠️ No tienes un turno abierto. Inicia tu turno antes de cobrar. <button class="btn btn-primary btn-sm" onclick="cambiarTab('caja')">Iniciar turno</button></div>
+        <input type="search" id="buscar-catalogo" placeholder="🔍 Buscar..." oninput="buscarEnCatalogo()" style="width:100%;">
+        <div id="buscar-resultados" style="max-height:320px;overflow-y:auto;margin-bottom:10px;"></div>
         <div class="pos-buscador">
           <div>
             <label for="pos-producto">Buscar Producto (Código o Nombre)</label>
@@ -286,6 +287,15 @@
   <!-- TAB 2: INVENTARIO Y PRECIOS -->
   <div id="tab-inventario" class="tab-content">
     <div class="card">
+  <h3>📥 Importar productos desde Excel</h3>
+  <p>En Excel seleccione toda la hoja (Ctrl+E o Ctrl+A), copie (Ctrl+C) y pegue aquí (Ctrl+V).<br>
+  Puede pegar <b>solo la columna de nombres</b>. O con títulos: Código, Descripción, Costo (sin IVA), Ganancia, Stock, IVA.</p>
+  <p><b>Opción 1: elegir el archivo Excel</b> (necesita internet)<br><input type="file" accept=".xlsx,.xls" onchange="importarArchivoExcel(event)"></p>
+  <p><b>Opción 2: pegar</b></p>
+  <textarea id="imp-excel" rows="6" style="width:100%;"></textarea>
+  <button class="btn btn-success" onclick="importarDesdeExcel()">📥 Importar productos</button>
+</div>
+<div class="card">
       <h2>Crear / Actualizar Producto</h2>
       <div class="form-grid">
         <div><label>Código</label><input type="text" id="inv-cod" placeholder="Ej: CAM-01"></div>
@@ -584,7 +594,7 @@ const STORAGE_KEY = 'POS_LOCAL_DB_V2_LIMPIO';
 
 let db = {
   config: {
-    nombre: 'ELECTRONICFIVE',
+    nombre: 'MI NEGOCIO COMERCIAL S.A.',
     ruc: '0990000000001',
     dir: 'Guayaquil, Ecuador',
     tel: '099-999-9999',
@@ -702,8 +712,6 @@ function iniciarSesion() {
   const clave = document.getElementById('login-pass').value;
   const u = (db.usuarios || []).find(x => String(x.usuario).toLowerCase() === nombre && x.clave === clave);
   if (!u) { document.getElementById('login-error').textContent = 'Usuario o contraseña incorrectos.'; return; }
-  if (String(u.rol).toLowerCase() !== 'admin' && db.invitadosActivos === false) { document.getElementById('login-error').textContent = 'El acceso de invitados está apagado. Consulta al administrador.'; return; }
-  document.getElementById('login-error').textContent = '';
   usuarioActual = { usuario: u.usuario, rol: u.rol };
   cajaActiva = (db.sesionesCaja || []).find(c => c.usuario === u.usuario && c.estado === 'ABIERTA') || null;
   document.getElementById('login-overlay').style.display = 'none';
@@ -729,25 +737,7 @@ function puedeAccederTab(tabId) {
   // El invitado opera el POS y consulta/imprime cotizaciones y facturas; no ve garantías ni series.
   return ['pos', 'historial', 'proformas', 'caja'].includes(tabId);
 }
-function pintarBotonInvitados() {
-  const b = document.getElementById('btn-invitados');
-  const activo = db.invitadosActivos !== false;
-  b.textContent = activo ? '🟢 Invitados: ENCENDIDO' : '🔴 Invitados: APAGADO';
-  b.className = 'btn btn-sm ' + (activo ? 'btn-success' : 'btn-danger');
-}
-function alternarInvitados() {
-  if (!esAdmin()) return;
-  db.invitadosActivos = db.invitadosActivos === false;
-  guardarDB();
-  pintarBotonInvitados();
-}
 function aplicarPermisos() {
-  pintarBotonInvitados();
-  if (usuarioActual && !esAdmin() && db.invitadosActivos === false) {
-    cerrarSesion();
-    document.getElementById('login-error').textContent = 'El administrador apagó el acceso de invitados.';
-    return;
-  }
   const invitado = usuarioActual && usuarioActual.rol !== 'admin';
   const tabsInvitado = ['pos', 'historial', 'proformas', 'caja'];
   document.querySelectorAll('.nav-tabs button').forEach(b => {
@@ -845,7 +835,6 @@ function calcPrecios(prod) {
 
 function actualizarTodo() {
   actualizarListaClientes();
-  if (db.config.nombre === 'MI NEGOCIO COMERCIAL S.A.') db.config.nombre = 'ELECTRONICFIVE';
   document.getElementById('hdr-empresa').textContent = db.config.nombre;
   document.getElementById('pos-iva-pct').textContent = db.config.iva;
 
@@ -2019,6 +2008,133 @@ function guardarConfig() {
   alert('Configuración guardada en la computadora.');
 }
 
+function importarDesdeExcel() {
+  if (!exigirAdmin()) return;
+  const filas = document.getElementById('imp-excel').value.split(/\r?\n/).filter(l => l.trim()).map(l => l.split('\t').map(c => c.trim()));
+  if (!filas.length) return alert('Pegue al menos un producto.');
+  const limpiar = f => f.map(t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+  const h = filas.findIndex(f => { const l = limpiar(f); return l.some(t => t.includes('cod')) && l.some(t => t.includes('costo')); });
+  if (h < 0) {
+    if (filas.some(f => f.filter(Boolean).length > 1)) return alert('Pegue solo la columna de nombres, o incluya los títulos Código y Costo.');
+    const existentes = new Set(db.productos.map(p => p.desc.toUpperCase()));
+    let n = 0, agregados = 0;
+    filas.forEach(f => {
+      const desc = f.find(Boolean) || '';
+      if (!desc || /^(nombres?|productos?|descripci[oó]n)$/i.test(desc) || existentes.has(desc.toUpperCase())) return;
+      let cod;
+      do { cod = 'P' + String(++n).padStart(4, '0'); } while (db.productos.some(p => p.cod === cod));
+      db.productos.push({ cod, desc, iva: 'SI', costo: 0, margen: 0, stock: 0 });
+      existentes.add(desc.toUpperCase());
+      agregados++;
+    });
+    guardarDB();
+    document.getElementById('imp-excel').value = '';
+    return alert(`Agregados: ${agregados}. Complete precio y stock de cada uno.`);
+  }
+  const titulos = limpiar(filas[h]);
+  const col = (...claves) => titulos.findIndex(t => claves.some(k => t.includes(k)));
+  const c = { cod: col('cod'), desc: col('descrip', 'nombre', 'producto'), costo: col('costo'), margen: col('ganancia', 'margen', '%'), stock: col('stock', 'cantidad', 'cant'), iva: titulos.findIndex(t => t === 'iva' || t.startsWith('graba')) };
+  if (c.cod < 0 || c.desc < 0 || c.costo < 0) return alert('Faltan los títulos Código, Descripción o Costo.');
+  const num = v => {
+    let t = String(v || '').replace(/[^0-9.,-]/g, '');
+    if (t.lastIndexOf(',') > t.lastIndexOf('.')) t = t.replace(/\./g, '').replace(',', '.');
+    else t = t.replace(/,/g, '');
+    return parseFloat(t) || 0;
+  };
+  let nuevos = 0, actualizados = 0, omitidos = 0;
+  filas.slice(h + 1).forEach(f => {
+    const cod = (f[c.cod] || '').toUpperCase(), desc = f[c.desc] || '';
+    if (!cod || !desc || !/\d/.test(f[c.costo] || '') || /^(SUB)?TOTAL/.test(cod)) { omitidos++; return; }
+    const idx = db.productos.findIndex(p => p.cod === cod);
+    const prev = db.productos[idx] || { iva: 'SI', margen: 0, stock: 0 };
+    const dato = k => c[k] >= 0 && f[c[k]] ? f[c[k]] : null;
+    const prod = { cod, desc,
+      iva: dato('iva') ? (dato('iva').toUpperCase().startsWith('N') ? 'NO' : 'SI') : prev.iva,
+      costo: dato('costo') ? num(dato('costo')) : (prev.costo || 0),
+      margen: dato('margen') ? num(dato('margen')) : prev.margen,
+      stock: dato('stock') ? Math.round(num(dato('stock'))) : prev.stock };
+    if (idx >= 0) { db.productos[idx] = prod; actualizados++; } else { db.productos.push(prod); nuevos++; }
+  });
+  guardarDB();
+  document.getElementById('imp-excel').value = '';
+  alert(`Nuevos: ${nuevos}. Actualizados: ${actualizados}. Filas omitidas: ${omitidos}.`);
+}
+
+async function importarArchivoExcel(event) {
+  const input = event.target, file = input.files[0];
+  if (!file || !exigirAdmin()) return;
+  if (!window.XLSX) return alert('No se pudo cargar el lector de Excel. Revise su internet y recargue la página.');
+  try {
+    const wb = XLSX.read(await file.arrayBuffer());
+    const norm = t => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    let filas, h = -1;
+    for (const nombre of wb.SheetNames) {
+      filas = XLSX.utils.sheet_to_json(wb.Sheets[nombre], { header: 1, defval: '' });
+      h = filas.findIndex(f => f.some(t => norm(t) === 'codigo') && f.some(t => norm(t).startsWith('costo')));
+      if (h >= 0) break;
+    }
+    if (h < 0) return alert('No encontré las columnas Código y Costo.');
+    const titulos = Array.from(filas[h], norm);
+    const cCod = titulos.indexOf('codigo');
+    const cDesc = titulos.findIndex(t => t.startsWith('nombre') || t.startsWith('descrip'));
+    const cCosto = titulos.findIndex(t => t.startsWith('costo'));
+    const cPrecio = titulos.findIndex(t => t.includes('pvp'));
+    if (cDesc < 0 || cPrecio < 0) return alert('Faltan las columnas Nombre o PVP c/IVA.');
+    let nuevos = 0, actualizados = 0;
+    const omitidos = [];
+    filas.slice(h + 1).forEach(f => {
+      const cod = String(f[cCod] ?? '').trim().toUpperCase(), desc = String(f[cDesc] ?? '').trim();
+      if (!cod || !desc) return;
+      const costo = Number(f[cCosto]), precio = Number(f[cPrecio]);
+      if (!(costo > 0) || !(precio > 0)) { omitidos.push(cod); return; }
+      const idx = db.productos.findIndex(p => p.cod === cod);
+      const prev = db.productos[idx] || { iva: 'SI', stock: 0 };
+      // El POS calcula precio = costo x (1 + margen), así que se obtiene el margen desde el precio del Excel
+      const prod = { cod, desc, iva: prev.iva, costo, margen: (precio / (prev.iva === 'SI' ? 1 + db.config.iva / 100 : 1) / costo - 1) * 100, stock: prev.stock };
+      if (idx >= 0) { db.productos[idx] = prod; actualizados++; } else { db.productos.push(prod); nuevos++; }
+    });
+    guardarDB();
+    alert(`Nuevos: ${nuevos}. Actualizados: ${actualizados}.` + (omitidos.length ? ` Sin costo o precio: ${omitidos.join(', ')}` : ''));
+  } catch (e) {
+    console.error(e);
+    alert('No se pudo leer el archivo Excel.');
+  } finally {
+    input.value = '';
+  }
+}
+
+const CATALOGO_INICIAL = [["PROD-001", "DOMO SELLADO PLASTICO HD-TVI 1080P IR 10-20M CON AUDIO Y LUZ HIBRIDA COLOR VU DS-2CE70DF0T-LPFS", 40.58], ["PROD-002", "TUBO SELLADO HD-TVI 1080P IR 10-20M PLASTICA CON AUDIO Y LUZ HIBRIDA COLOR VU DS-2CE10DF0T-LPFS", 37.89], ["PROD-003", "GRABADOR DIGITAL 4CH HD-TVI 1HDD 1080P ACUSENSE CON AUDIO DS-IDS-7204HQHI-M1/XT", 136.3], ["PROD-004", "GRABADOR ECONOMICO 4CH HD-TVI AUDIO DS-7104HGHI-M1©", 63.81], ["PROD-005", "GRABADOR ECONOMICO 4CH HD-TVI AUDIO DE 2 VIAS\nDS-7104HGHI-M1/T", 81.58], ["PROD-006", "GRABADOR ECONOMICO 8CH HD-TVI CON AUDIO\nDS-7108HGHI-M1/T", 103.6], ["PROD-007", "GRABADOR ECONOMICO 16CH HD-TVI NEW\nDS-7216HGHI-M1(C", 154.7], ["PROD-008", "Grabador Digital 32Ch Hd-Tvi 4Hdd\nDS-7232HQHI-M2/S", 793.29], ["PROD-009", "GRABADOR ECONOMICO 16CH HD-TVI NEW\nDS-7116HGHI-M1/T", 182.23], ["PROD-010", "NVR DE 4CH CAPACIDAD 20MB 1HDD\nDS-7104NI-Q1", 88.3], ["PROD-011", "NVR HIK-IA ACUSEEK DE 16CH 2HDD 4K DeepinMind DS-7616NXI-K2/VPRO", 504.07], ["PROD-012", "NVR HIK-IA ACUSEEK DE 8CH 1HDD 4K DeepinMind\nDS-7608NXI-K1/VPRO", 298.14], ["PROD-013", "Domo sellado hd-tvi 5mp ir 10-20m colorvu con audio\nDS-2CE70KF0T-PFS", 50.35], ["PROD-014", "TUBO SELLADA PANORAMICA 3K 180° LUZ HIBRIDA COLOR VU\nDS-2CE12KF3TP-DLS", 136.37], ["PROD-015", "DOMO PANORAMICA 3K 180° LUZ HIBRIDA COLOR VU\nDS-2CE72KF3TP-DLS", 136.37], ["PROD-016", "CAMARA IP DOMO CON LUZ HIBRIDA COLOR VU 2MP L 28MM CON MICROFONO\nDS-2CD1127G2H-LIU", 104.42], ["PROD-017", "CONECTORES RJ45 CAT5E\nXT", 0.84], ["PROD-018", "CONECTORES RJ45 CAT5E\nNEXT", 1.08], ["PROD-019", "CONECTORES RJ45 CAT6\nNEXT", 1.58], ["PROD-020", "CONECTORES RJ45 CAT6 BLINDADOS XT", 2.16], ["PROD-021", "CAPUCHONES PARA CONECTOR RJ45", 0.38], ["PROD-022", "ADAPTADOR TPLINK USB 3.0 A RJ45 GIGABIT", 21.08], ["PROD-023", "EZVIZ CAMARA INTERIOR IP CON BATERIA  2MP L 2,8MM\nCS-CB1-R100-1K2WF CB1", 76.9], ["PROD-024", "MINI CAMARA EZVIZ H1C  1080P CAMARA IP  2MP L 2,4MM\nCS-H1C-R101-1G2WR", 34.73], ["PROD-025", "CAMARA IP EZVIZ H3 3MP  TUBO SELLADA\nCS-H3-R100-1H3WKFL", 83.09], ["PROD-026", "CAMARA IP PANTILT INTERIOR L 4MM H6C 5MP\nCS-H6C-R200-1Q5WFL", 68.22], ["PROD-027", "EZVI H8C 5MP PANTILT EXTERIOR L 4MM CON AUDIO BIDIRECCIONAL ALARMA ACTIVA ROJA Y AZUL\nCS-H8C-R210-1R5WFL", 91.77], ["PROD-028", "EZVI CB8C 2K +PANEL PANTILT EXTERIOR 4MP A BATERIA L 4MM + PANEL SOLAR\nCS-CB8C/SP-R100", 181.07], ["PROD-029", "CERRADURA INTELIGENTE CON TECLADO, WIFI, BLUETHOOTH Y PROXIMIDAD DL04 \nCS-DL04-R100-WBCP-GR", 156.26], ["PROD-030", "CABLE UTP CAT5E POR MTS GRIS HIKVISION", 1.73], ["PROD-031", "CABLE UTP CAT5E INTERIOR POR MTS CCA ALEACIÓN COBRE + ALUMINIO", 0.58], ["PROD-032", "CABLE UTP CAT5E EXTERIOR POR MTS CCA ALEACIÓN COBRE + ALUMINIO CON CABLE DE ACERO", 1.15], ["PROD-033", "ROLLO DE CABLE UTP CAT6 POR MTS  EXTERIOR NEGRO HIKVISION", 2.27], ["PROD-034", "SWITCH 5 PUERTOS 10/100/1000MB HIKVISION", 15.81], ["PROD-035", "SWITCH 8 PUERTOS 10/100/1000MB HIKVISION", 29], ["PROD-036", "SWITCH POE 4 CH + 1 CH 10/100/1000MB 45W HIKVISION", 57.5], ["PROD-037", "SWITCH POE 8 CH 10/1001000MB + 2 FIBRA GB 80W\nHIKVISION", 99.67], ["PROD-038", "REPETIDOR POE 10/100MBPS, 1 POE IN, 2 POE OUT 30W", 19.17], ["PROD-039", "CONVERTIDOR DE FIBRA SINGLE MODO RECEPTOR SC 10/100MBPS 20KM\nHIKVISION", 57.5], ["PROD-040", "EXTENSOR WIFI 5 DOBLE BANDA AC1200M\nDS-3WRE12C", 38.33], ["PROD-041", "ROUTER WIFI 4 2.4GHZ 3 PUERTOS 10/100MBPS 2 ANTENAS\nDS-3WR3N", 23.48], ["PROD-042", "ROUTER  CON CHIP WIFI 300MBPS 4G LTE 2 ANTENAS\nDS-3WR4G3N", 67.08], ["PROD-043", "CONECTOR FIBRA OPTICA SC/UPC FAST FIBER SM", 2.3], ["PROD-044", "PATCH CORD LC/UPC-LC/UPC SM SX 2M 3MM", 13.42], ["PROD-045", "ADAPTADOR SC /SC", 3.83], ["PROD-046", "UPS INTERACTIVO CDP 500W  / 1000VA / E/S:120V / 8 SALIDAS", 83], ["PROD-047", "UPS INTERACTIVO CDP 375W / 750VA  / E/S:120V / 8 SALIDAS", 71.15], ["PROD-048", "TECLADO GENIUS/NUMERICO NUMPAD 125 USB TIPO A /NEGRO /COPILOT /WIN Y MAC", 13.18], ["PROD-049", "TECLADO GENIUS KB-117 NEGRO/USB/RESITENTE DERRAMES", 12.01], ["PROD-050", "SCORPION GAMING K7 NEGRO USB TECLA COPILOT RGB 10MM PULSACIONES ILUMINADO", 23.55], ["PROD-051", "TECLADO /GENIUS LUXEMATE 120 /NEGRO /USB /COMPACTO /WIN 11 /MAC OS X 10.8", 14.65], ["PROD-052", "TECLADO GENIUS/SLIMSTAR 7250BT /BT Y WIRELESS /COPILOT /PILA AAA 2 /WIN /MAC /CHROME /ANDROID", 24.61], ["PROD-053", "TECLADO LOGITECH/PEBBLE KEYS 2 K380S/BLUETOOHT/HASTA 3 DIPSTVOS/SPANISH LAYOUT/OFF WHITE", 72.98], ["PROD-054", "TECLADO SPEEDMIND TEU02 USB 104 TECLAS", 7.04], ["PROD-055", "COMBO TEROS/GAMING TE-5014S TECLADO /MOUSE /AURICULAR /PAD MOUSE /RETROILUMINACION", 28.41], ["PROD-056", "GENIUS KM-100SE USB TECLADO Y MOUSE", 14.49], ["PROD-057", "MOUSE GENIUS USB DX-101 NEGRO/3 BOTONES/1000DPI/WINDOWS Y MAC", 4.52], ["PROD-058", "MOUSE USB GENIUS DX-110 AZUL/3 BOTONES/1000DPI/WINDOWS Y MAC", 4.91], ["PROD-059", "MOUSE WIRELESS GENIUS NX-7000 ROJO / BLUEEYE/ RF 2.4GHZ / PILA AA / WIN Y MAC 31030027403", 9.66], ["PROD-060", "CD-RW OPTICO  80MIN 700MB 12X TORRE 25 UNDS.", 1], ["PROD-061", "FLASHMEMORY VERBATIM 64GB SLIDER NEGRO USB 2.0", 15.21], ["PROD-062", "DISCO SSD KINGSTON SATA 2.5 240GB", 126.34], ["PROD-063", "EXTENSOR DE RANGO TP-LINK RE205 AC750 DUAL BAND, 2 ANT. EXTERNAS., MODO AP, WPS", 31.87], ["PROD-064", "ROUTER/MERCUSYS MW302R / WIFI 4 N300/ 3 PUERTOS THERNET/ 2 ANTENAS", 14.82], ["PROD-065", "ROUTER TP-LINK TL-WR840N N300, 2 ANT., 4 PUERTOS FE", 19.98], ["PROD-066", "ROUTER TPLINK WIFI 6 /4 ANT./4 PTOS. GE ARCHER AX12 / AX1500 /DUAL BAND", 52], ["PROD-067", "CASE SPEEDMIND GAMING BLACK INCLUYE 3X120MM FANS RGB VIDRIO TEMPLADO", 53.89], ["PROD-068", "FUENTE DE PODER SPEEDMIND PS-600W / 600 WATTS", 23.03], ["PROD-069", "FUENTE DE PODER ANTEC BF700 700W 80 PLUS BRONZE ATX 12V 2.31", 73.12], ["PROD-070", "PAPEL FOTOGRAFICO PREMIUM BORDERLESS 4 X 6 10", 0.25], ["PROD-071", "IMPRESORA BROTHER/T430W MULTIFUNCION WIFI 16IPM 9IPM COLOR 7500 BN 5000 COLOR BTD100BK 2YEAR", 328.74], ["PROD-072", "IMPRESORA HP INC/SMART TANK 583 MULTIFUNCION WIFI/12PPM/5PPM C/ TINTA GT52/GT53/PANT 1.2P}", 261.94], ["PROD-073", "IMPRESORA EPSON L3250 MULTIFUNCION WIFI/COPIA/ESCANEA APP SMART PANEL", 385.94], ["PROD-074", "MONITOR HIKVISIÓN 18.5\"  HDMI / VGA", 107.97]];
+
+// Registra el catálogo una sola vez. Solo se publica el PVP; el costo real entra al importar el Excel.
+function cargarCatalogoInicial() {
+  if (db.catalogoCargado) return;
+  CATALOGO_INICIAL.forEach(([cod, desc, pvp]) => {
+    if (db.productos.some(p => p.cod === cod)) return;
+    db.productos.push({ cod, desc, iva: 'SI', costo: pvp / (1 + db.config.iva / 100), margen: 0, stock: 0 });
+  });
+  db.catalogoCargado = true;
+  guardarDB();
+}
+
+function buscarEnCatalogo() {
+  const limpiar = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const palabras = limpiar(document.getElementById('buscar-catalogo').value).split(/\s+/).filter(Boolean);
+  const caja = document.getElementById('buscar-resultados');
+  if (!palabras.length) { caja.innerHTML = ''; return; }
+  const hallados = db.productos.filter(p => palabras.every(w => limpiar(p.cod + ' ' + p.desc).includes(w)));
+  caja.innerHTML = hallados.slice(0, 20).map(p => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #ddd;">
+    <div style="flex:1;min-width:200px;"><b>${escaparHTML(p.desc)}</b><br><small>${escaparHTML(p.cod)} • Stock: ${p.stock}</small></div>
+    <b>${fmt(calcPrecios(p).pvpConIva)}</b>
+    <a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(p.desc)}" target="_blank" rel="noopener">🖼️ Ver foto</a>
+    <button class="btn btn-primary btn-sm" data-cod="${escaparHTML(p.cod)}" onclick="elegirDelBuscador(this.dataset.cod)">➕ Agregar</button>
+  </div>`).join('') || 'No se encontró ningún producto.';
+}
+
+function elegirDelBuscador(cod) {
+  document.getElementById('pos-producto').value = cod;
+  agregarAlCarrito();
+}
+
 function exportarRespaldoJSON() {
   if (!exigirAdmin()) return;
   db.ultimoRespaldo = Date.now();
@@ -2261,6 +2377,7 @@ function renderReportes() {
 }
 
 cargarDB();
+cargarCatalogoInicial();
 actualizarPista();
 </script>
 </body>
