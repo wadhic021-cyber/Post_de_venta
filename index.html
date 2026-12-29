@@ -2415,5 +2415,101 @@ cargarDB();
 cargarCatalogoInicial();
 actualizarPista();
 </script>
+
+<!-- ===== UN SOLO INGRESO POR USUARIO ===== -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+// PEGA AQUÍ los datos de tu proyecto Firebase.
+// Mientras estén vacíos, solo se bloquea entre pestañas del mismo navegador.
+const FIREBASE_CONFIG = {
+  apiKey: "",
+  databaseURL: "",
+  projectId: ""
+};
+
+(() => {
+  const ID = Date.now() + '-' + Math.random().toString(36).slice(2);
+  const MSG_OCUPADO = 'Este usuario ya está en uso. Cierre la otra sesión primero.';
+  let fb = null, conectado = false, ref = null, soltarLocal = null, ocupado = false;
+
+  const usaFirebase = !!FIREBASE_CONFIG.databaseURL;
+  const mostrar = t => document.getElementById('login-error').textContent = t;
+
+  if (usaFirebase && window.firebase) {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    fb = firebase.database();
+    fb.ref('.info/connected').on('value', async s => {
+      conectado = s.val() === true;
+      // Si se cortó el internet, al volver se recupera el turno de ingreso
+      if (conectado && ref && !(await tomar(ref))) {
+        ref = null;
+        salirOriginal();
+        mostrar(MSG_OCUPADO);
+      }
+    });
+  }
+
+  async function tomar(r) {
+    const res = await r.transaction(v => (v === null || v === ID) ? ID : undefined, undefined, false);
+    if (res.committed) await r.onDisconnect().remove(); // se libera al cerrar la página
+    return res.committed;
+  }
+
+  // Devuelve '' si pudo reservar el usuario, o el motivo del rechazo
+  async function reservar(usuario) {
+    const clave = usuario.toLowerCase();
+    if (usaFirebase) {
+      if (!fb) return 'No se pudo cargar la verificación. Revise su internet.';
+      for (let i = 0; i < 25 && !conectado; i++) await new Promise(ok => setTimeout(ok, 200));
+      if (!conectado) return 'Sin conexión: no se puede verificar el usuario.';
+      const r = fb.ref('sesiones/' + clave.replace(/\./g, ','));
+      if (!(await tomar(r))) return MSG_OCUPADO;
+      ref = r;
+      return '';
+    }
+    if (!navigator.locks) return '';
+    return new Promise(responder => {
+      navigator.locks.request('pos-usuario-' + clave, { ifAvailable: true }, lock => {
+        if (!lock) return responder(MSG_OCUPADO);
+        responder('');
+        return new Promise(soltar => soltarLocal = soltar);
+      });
+    });
+  }
+
+  function liberar() {
+    if (ref) { const r = ref; ref = null; r.onDisconnect().cancel(); r.remove(); }
+    if (soltarLocal) { soltarLocal(); soltarLocal = null; }
+  }
+
+  const entrarOriginal = window.iniciarSesion;
+  const salirOriginal = window.cerrarSesion;
+
+  window.iniciarSesion = async function () {
+    if (ocupado || usuarioActual) return;
+    const nombre = document.getElementById('login-user').value.trim().toLowerCase();
+    const clave = document.getElementById('login-pass').value;
+    const u = (db.usuarios || []).find(x => String(x.usuario).toLowerCase() === nombre && x.clave === clave);
+    if (!u) return entrarOriginal(); // muestra "usuario o contraseña incorrectos"
+
+    ocupado = true;
+    mostrar('Verificando...');
+    try {
+      const error = await reservar(u.usuario);
+      if (error) return mostrar(error);
+      mostrar('');
+      entrarOriginal();
+    } catch (e) {
+      console.error(e);
+      mostrar('No se pudo verificar el usuario. Intente de nuevo.');
+    } finally {
+      ocupado = false;
+    }
+  };
+
+  window.cerrarSesion = function () { liberar(); salirOriginal(); };
+})();
+</script>
 </body>
 </html>
