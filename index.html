@@ -2424,8 +2424,8 @@ actualizarPista();
 // Mientras estén vacíos, solo se bloquea entre pestañas del mismo navegador.
 const FIREBASE_CONFIG = {
   apiKey: "",
-  databaseURL: "",
-  projectId: ""
+  databaseURL: "https://post-d7d7d-default-rtdb.firebaseio.com",
+  projectId: "post-d7d7d"
 };
 
 (() => {
@@ -2482,6 +2482,17 @@ const FIREBASE_CONFIG = {
     if (ref) { const r = ref; ref = null; r.onDisconnect().cancel(); r.remove(); }
     if (soltarLocal) { soltarLocal(); soltarLocal = null; }
   }
+
+  // Aviso en la pantalla de ingreso: muestra si el bloqueo entre equipos funciona
+  const estado = document.createElement('p');
+  estado.style.cssText = 'font-size:.8rem;font-weight:600;margin:8px 0 0;';
+  document.getElementById('login-error').after(estado);
+  const pintar = (ok, texto) => { estado.style.color = ok ? '#15803d' : '#b45309'; estado.textContent = texto; };
+  if (!usaFirebase) pintar(false, '⚠️ Bloqueo entre equipos INACTIVO: falta configurar Firebase.');
+  else if (!fb) pintar(false, '⚠️ No se pudo cargar Firebase.');
+  else fb.ref('.info/connected').on('value', s => s.val() === true
+    ? pintar(true, '✅ Bloqueo entre equipos ACTIVO.')
+    : pintar(false, '⏳ Conectando con Firebase...'));
 
   const entrarOriginal = window.iniciarSesion;
   const salirOriginal = window.cerrarSesion;
