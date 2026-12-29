@@ -2134,6 +2134,7 @@ function buscarEnCatalogo() {
   if (!palabras.length) { caja.innerHTML = ''; return; }
   const hallados = db.productos.filter(p => palabras.every(w => limpiar(p.cod + ' ' + p.desc).includes(w)));
   caja.innerHTML = hallados.slice(0, 20).map(p => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #ddd;">
+    <img src="imagenes/${encodeURIComponent(p.cod)}.jpg" alt="" loading="lazy" onerror="this.remove()" style="width:70px;height:70px;object-fit:contain;">
     <div style="flex:1;min-width:200px;"><b>${escaparHTML(p.desc)}</b><br><small>${escaparHTML(p.cod)} • Stock: ${p.stock}</small></div>
     <b>${fmt(calcPrecios(p).pvpConIva)}</b>
     <a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(p.desc)}" target="_blank" rel="noopener">🖼️ Ver foto</a>
